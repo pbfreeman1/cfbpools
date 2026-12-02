@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { weekLabelWithDetail } from "@/lib/season";
 
 type TeamRef = { id: string; school_name: string; short_name: string | null };
 type GameRow = {
@@ -41,7 +42,7 @@ export default async function AdminPickemOverviewPage() {
     { data: activeEmailExclusions },
     { data: gamesData },
   ] = await Promise.all([
-    supabase.from("schedule").select("week_number, label").eq("id", scheduleId).single(),
+    supabase.from("schedule").select("week_number, label, league").eq("id", scheduleId).single(),
     supabase
       .from("pickem_entries")
       .select("*", { count: "exact", head: true })
@@ -192,8 +193,7 @@ export default async function AdminPickemOverviewPage() {
         Pick&apos;em — Overview
       </h1>
       <p className="mb-6 text-sm text-muted">
-        Week {week?.week_number ?? "?"}
-        {week?.label ? ` — ${week.label}` : ""}
+        {week ? weekLabelWithDetail(week) : "Week ?"}
       </p>
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">

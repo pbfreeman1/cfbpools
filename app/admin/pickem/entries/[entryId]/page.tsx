@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { formatKickoff } from "@/lib/formatDate";
+import { weekLabel } from "@/lib/season";
 import { renamePickemEntryAdmin, adminSetPickemPick } from "@/app/actions/admin-pickem-entries";
 
 type TeamRef = { id: string; school_name: string; short_name: string | null };
@@ -75,7 +76,11 @@ export default async function AdminPickemEntryDetailPage({
 
   const [{ data: week }, { data: gamesData }, { data: pickRows }, { data: entryLog }, { data: pickLog }] =
     await Promise.all([
-      supabase.from("schedule").select("week_number, label").eq("id", entry.schedule_id).single(),
+      supabase
+        .from("schedule")
+        .select("week_number, label, league")
+        .eq("id", entry.schedule_id)
+        .single(),
       supabase
         .from("games")
         .select(
@@ -186,7 +191,7 @@ export default async function AdminPickemEntryDetailPage({
         {entry.entry_name}
       </h1>
       <p className="mb-6 text-sm text-muted">
-        {ownerName || "—"} ({entry.entrant_email}) — Week {week?.week_number ?? "?"}
+        {ownerName || "—"} ({entry.entrant_email}) — {week ? weekLabel(week) : "Week ?"}
         {week?.label ? ` — ${week.label}` : ""} — Row #{entry.rownum ?? "—"} —{" "}
         {entry.is_ecount_eligible ? "eCount eligible" : "eCount excluded"} — Entered{" "}
         {formatKickoff(entry.created_at)}

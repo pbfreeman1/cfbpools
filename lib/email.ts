@@ -263,20 +263,26 @@ export function pickemEntryConfirmationEmail({
   firstName,
   entryName,
   weekNumber,
+  weekName,
   picks,
 }: {
   firstName: string;
   entryName: string;
   weekNumber: number;
+  // The week's display name — "NFL Week 14" for the NFL-only Pick'em weeks,
+  // whose week_number is just a sequence continuation past CFBD's last
+  // regular-season week. Defaults to "Week N" for CFB weeks.
+  weekName?: string;
   picks: PickemEmailPick[];
 }) {
+  const week = weekName ?? `Week ${weekNumber}`;
   const picksHtml = picks
     .map((p) => `<li>${p.gameLabel}: <strong>${p.teamName} ${p.spreadLabel}</strong></li>`)
     .join("");
   return wrapper(`
-    <h1 style="font-size: 20px; margin: 0 0 12px;">You're in — Pick'em Week ${weekNumber}</h1>
+    <h1 style="font-size: 20px; margin: 0 0 12px;">You're in — Pick'em ${week}</h1>
     <p>Hi ${firstName},</p>
-    <p>Your entry <strong>${entryName}</strong> is set for Week ${weekNumber}:</p>
+    <p>Your entry <strong>${entryName}</strong> is set for ${week}:</p>
     <ul style="padding-left: 20px; line-height: 1.6;">${picksHtml}</ul>
     <p>Entries are unlimited — enter as many times as you'd like each week.</p>
     <p>The leaderboard and live scores will update as games kick off.</p>
@@ -291,6 +297,7 @@ export function adminNewPickemEntryEmail({
   email,
   entryName,
   weekNumber,
+  weekName,
   picks,
   createdAt,
 }: {
@@ -299,9 +306,11 @@ export function adminNewPickemEntryEmail({
   email: string;
   entryName: string;
   weekNumber: number;
+  weekName?: string;
   picks: PickemEmailPick[];
   createdAt: string;
 }) {
+  const week = weekName ?? `Week ${weekNumber}`;
   const picksHtml = picks
     .map((p) => `<li>${p.gameLabel}: <strong>${p.teamName} ${p.spreadLabel}</strong></li>`)
     .join("");
@@ -310,7 +319,7 @@ export function adminNewPickemEntryEmail({
     <table style="border-collapse: collapse;">
       ${detailRow("Entry", entryName)}
       ${detailRow("Account", `${firstName} ${lastName} (${email})`)}
-      ${detailRow("Pool", `Pick'em — Week ${weekNumber}`)}
+      ${detailRow("Pool", `Pick'em — ${week}`)}
       ${detailRow("Created", createdAt)}
     </table>
     <p style="margin-top: 12px; font-size: 13px; color: #8B93A7;">Picks:</p>
@@ -518,6 +527,7 @@ export type PickemRecapEntry = { entryName: string; picks: PickemRecapPick[] };
 
 export function pickemSaturdayRecapEmail({
   weekNumber,
+  weekName,
   ecount,
   leaderboardUrl,
   unsubscribeUrl,
@@ -526,11 +536,13 @@ export function pickemSaturdayRecapEmail({
   // (the per-entry pick list was removed; "Good afternoon," replaced the salutation).
   firstName?: string;
   weekNumber: number;
+  weekName?: string;
   entries?: PickemRecapEntry[];
   ecount: number;
   leaderboardUrl: string;
   unsubscribeUrl: string | null;
 }) {
+  const week = weekName ?? `Week ${weekNumber}`;
   const pot = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -538,7 +550,7 @@ export function pickemSaturdayRecapEmail({
   }).format(ecount * 10);
 
   return wrapper(`
-    <h1 style="font-size: 20px; margin: 0 0 12px;">Week ${weekNumber} College Football Pick&apos;em Pool</h1>
+    <h1 style="font-size: 20px; margin: 0 0 12px;">${week} College Football Pick&apos;em Pool</h1>
     <p>Good afternoon,</p>
     <p>We had <strong>${ecount}</strong> ${
       ecount === 1 ? "entry" : "entries"

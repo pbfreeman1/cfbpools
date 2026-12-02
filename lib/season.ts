@@ -11,3 +11,27 @@ export function survivorWeekLabel(week: number, style: "short" | "long" = "short
   if (week === SEC_CHAMP_WEEK) return style === "long" ? "SEC Championship" : "SEC Champ";
   return style === "long" ? `Week ${week}` : `Wk ${week}`;
 }
+
+// A schedule row's display name. CFB weeks read as "Week N" (CFBD's own
+// numbering, which Survivor also uses); NFL-only Pick'em weeks carry their
+// real name in `label` ("NFL Week 14") since their `week_number` is just a
+// sequence continuation past CFBD's last regular-season week.
+export type WeekLabelRef = {
+  week_number: number;
+  label?: string | null;
+  league?: string | null;
+};
+
+export function weekLabel(w: WeekLabelRef): string {
+  if (w.league === "nfl" && w.label) return w.label;
+  return `Week ${w.week_number}`;
+}
+
+// Same, plus the week's label as a subtitle where there is one — "Week 14 —
+// Conference Championships". NFL-only weeks already *are* their label, so
+// they're never doubled up.
+export function weekLabelWithDetail(w: WeekLabelRef): string {
+  const base = weekLabel(w);
+  if (w.league === "nfl" || !w.label) return base;
+  return `${base} — ${w.label}`;
+}

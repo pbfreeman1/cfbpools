@@ -46,6 +46,7 @@ export default async function BonusTeamSelectPage({
     .from("schedule")
     .select("id, week_number")
     .eq("season", SEASON)
+    .eq("league", "cfb")
     .eq("week_number", weekNumber)
     .single();
   if (!scheduleRow) notFound();
@@ -81,7 +82,8 @@ export default async function BonusTeamSelectPage({
   const { data: weeks } = await supabase
     .from("schedule")
     .select("id, week_number")
-    .eq("season", SEASON);
+    .eq("season", SEASON)
+    .eq("league", "cfb");
   const weekNumberBySchedule = new Map((weeks ?? []).map((w) => [w.id, w.week_number]));
 
   const [{ data: picks }, { data: bonusPicks }, { data: weekGames }] = await Promise.all([

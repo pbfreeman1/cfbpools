@@ -36,6 +36,7 @@ export default async function DashboardPage({
     .from("schedule")
     .select("id, week_number, start_date, end_date")
     .eq("season", SEASON)
+    .eq("league", "cfb")
     .order("week_number");
 
   const today = new Date();

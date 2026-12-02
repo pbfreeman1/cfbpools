@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { formatKickoff } from "@/lib/formatDate";
+import { weekLabel } from "@/lib/season";
 import { sendTestEmail } from "@/app/actions/admin-email";
 import {
   copyAllUserEmails,
@@ -62,8 +63,8 @@ export default async function AdminEmailPage({
 
   const scheduleIds = [...new Set(campaigns.map((c) => c.schedule_id))];
   const { data: weekRows } = scheduleIds.length
-    ? await supabase.from("schedule").select("id, week_number, label").in("id", scheduleIds)
-    : { data: [] as { id: string; week_number: number; label: string | null }[] };
+    ? await supabase.from("schedule").select("id, week_number, label, league").in("id", scheduleIds)
+    : { data: [] as { id: string; week_number: number; label: string | null; league: string }[] };
   const weekById = new Map((weekRows ?? []).map((w) => [w.id, w]));
 
   const campaignIds = campaigns.map((c) => c.id);
@@ -199,7 +200,7 @@ export default async function AdminEmailPage({
                     {JOB_LABEL[c.job_type] ?? c.job_type}
                   </span>
                   <span className="text-muted">
-                    {week ? `Week ${week.week_number}` : "—"}
+                    {week ? weekLabel(week) : "—"}
                   </span>
                   <span className="text-muted">· {c.recipient_count} recipients</span>
                   <span className="ml-auto text-xs text-muted">

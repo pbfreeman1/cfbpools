@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { updateAppSettings } from "@/app/actions/admin-season";
 import { formatKickoff } from "@/lib/formatDate";
+import { weekLabel } from "@/lib/season";
 
 const SEASON_PHASES = ["pre_season", "active", "complete"];
 
@@ -15,7 +16,7 @@ export default async function AdminSeasonPage({
   const { data: appSettings } = await supabase.from("app_settings").select("*").single();
   const { data: weeks } = await supabase
     .from("schedule")
-    .select("id, season, week_number")
+    .select("id, season, week_number, label, league")
     .order("season", { ascending: false })
     .order("week_number");
 
@@ -72,7 +73,7 @@ export default async function AdminSeasonPage({
             <option value="">— None set —</option>
             {(weeks ?? []).map((w) => (
               <option key={w.id} value={w.id}>
-                {w.season} — Week {w.week_number}
+                {w.season} — {weekLabel(w)}
               </option>
             ))}
           </select>

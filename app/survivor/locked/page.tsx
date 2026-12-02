@@ -26,6 +26,7 @@ export default async function LockedPicksPage({
     .from("schedule")
     .select("week_number, start_date, end_date")
     .eq("season", SEASON)
+    .eq("league", "cfb")
     .order("week_number");
 
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -224,9 +225,10 @@ export default async function LockedPicksPage({
   // pick in practice, so it undercounts.
   const { data: bonusRows } = await supabase
     .from("survivor_picks")
-    .select("entry_id, schedule!inner(end_date)")
+    .select("entry_id, schedule!inner(end_date, league)")
     .eq("is_bonus_week", true)
     .not("bonus_team_id", "is", null)
+    .eq("schedule.league", "cfb")
     .lt("schedule.end_date", new Date().toISOString());
   (bonusRows ?? []).forEach((r) => {
     const entry = byEntry.get(r.entry_id);

@@ -78,6 +78,8 @@ export async function sendWeeklyEmailsNow(jobType?: string): Promise<{
       }
       if (r.outcome === "skipped_duplicate") return `${r.jobType}: already sent`;
       if (r.outcome === "no_current_week") return `${r.jobType}: no current week set`;
+      if (r.outcome === "not_survivor_week")
+        return `${r.jobType}: current week is NFL-only, no Survivor week`;
       if (r.outcome === "failed") return `${r.jobType}: failed — ${r.error ?? "unknown"}`;
       return `${r.jobType}: not due`;
     })

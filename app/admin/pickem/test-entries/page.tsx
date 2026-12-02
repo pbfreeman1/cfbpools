@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getPickemTestEntries } from "@/app/actions/admin-pickem-test";
 import TestEntryImport, { type ImportGame } from "./TestEntryImport";
 import TestEntryRecords, { type RecordGame } from "./TestEntryRecords";
+import { weekLabel, weekLabelWithDetail } from "@/lib/season";
 
 type TeamRef = { id: string; school_name: string; short_name: string | null };
 type GameRow = {
@@ -29,7 +30,7 @@ export default async function AdminPickemTestEntriesPage({
     supabase.from("app_settings").select("current_week_id").single(),
     supabase
       .from("schedule")
-      .select("id, season, week_number")
+      .select("id, season, week_number, label, league")
       .order("season", { ascending: false })
       .order("week_number"),
   ]);
@@ -48,7 +49,7 @@ export default async function AdminPickemTestEntriesPage({
         <option value="">— Select a week —</option>
         {(weeks ?? []).map((w) => (
           <option key={w.id} value={w.id}>
-            {w.season} — Week {w.week_number}
+            {w.season} — {weekLabel(w)}
             {w.id === appSettings?.current_week_id ? " (current)" : ""}
           </option>
         ))}
@@ -88,7 +89,7 @@ export default async function AdminPickemTestEntriesPage({
   }
 
   const [{ data: week }, { data: gamesData }, testEntries] = await Promise.all([
-    supabase.from("schedule").select("week_number, label").eq("id", scheduleId).single(),
+    supabase.from("schedule").select("week_number, label, league").eq("id", scheduleId).single(),
     supabase
       .from("games")
       .select(
@@ -140,14 +141,15 @@ export default async function AdminPickemTestEntriesPage({
     awayName: g.away_team.short_name || g.away_team.school_name,
   }));
 
-  const weekLabel = `Week ${week?.week_number ?? "?"}`;
+  // Short form for the CSV template / import copy; the heading below adds
+  // the week's own label where there is one.
+  const weekName = week ? weekLabel(week) : "Week ?";
 
   return (
     <div className="mx-auto max-w-5xl">
       {header}
       <p className="mb-4 text-sm text-muted">
-        {weekLabel}
-        {week?.label ? ` — ${week.label}` : ""} — {games.length} selected game
+        {week ? weekLabelWithDetail(week) : "Week ?"} — {games.length} selected game
         {games.length === 1 ? "" : "s"}.
         {params.schedule_id && scheduleId !== appSettings?.current_week_id && (
           <span className="ml-1 text-gold-400">(viewing a non-current week)</span>
@@ -167,7 +169,7 @@ export default async function AdminPickemTestEntriesPage({
       ) : (
         <TestEntryImport
           scheduleId={scheduleId}
-          weekLabel={weekLabel}
+          weekLabel={weekName}
           openGames={openImportGames}
         />
       )}

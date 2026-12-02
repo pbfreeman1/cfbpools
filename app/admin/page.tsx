@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { weekLabel } from "@/lib/season";
 import { formatKickoff } from "@/lib/formatDate";
 
 const QUICK_LINKS = [
@@ -34,12 +35,16 @@ export default async function AdminDashboardPage() {
     supabase.from("survivor_pool_stats").select("*").single(),
   ]);
 
-  let currentWeekNumber: number | null = null;
+  let currentWeekName: string | null = null;
   const missingPickEntries: { id: string; name: string }[] = [];
 
   if (appSettings?.current_week_id) {
     const [{ data: week }, { data: activeEntries }, { data: picks }] = await Promise.all([
-      supabase.from("schedule").select("week_number").eq("id", appSettings.current_week_id).single(),
+      supabase
+        .from("schedule")
+        .select("week_number, label, league")
+        .eq("id", appSettings.current_week_id)
+        .single(),
       supabase
         .from("survivor_entries")
         .select("id, entry_name, entry_number")
@@ -50,13 +55,17 @@ export default async function AdminDashboardPage() {
         .eq("schedule_id", appSettings.current_week_id),
     ]);
 
-    currentWeekNumber = week?.week_number ?? null;
-    const pickedEntryIds = new Set((picks ?? []).map((p) => p.entry_id));
-    (activeEntries ?? []).forEach((e) => {
-      if (!pickedEntryIds.has(e.id)) {
-        missingPickEntries.push({ id: e.id, name: e.entry_name || `Entry ${e.entry_number}` });
-      }
-    });
+    currentWeekName = week ? weekLabel(week) : null;
+    // Survivor only runs in CFB weeks — on an NFL-only Pick'em week there are
+    // no Survivor picks to be missing, so don't flag every active entry.
+    if (week?.league === "cfb") {
+      const pickedEntryIds = new Set((picks ?? []).map((p) => p.entry_id));
+      (activeEntries ?? []).forEach((e) => {
+        if (!pickedEntryIds.has(e.id)) {
+          missingPickEntries.push({ id: e.id, name: e.entry_name || `Entry ${e.entry_number}` });
+        }
+      });
+    }
   }
 
   const [{ data: lastSync }, { data: recentErrors }] = await Promise.all([
@@ -77,7 +86,7 @@ export default async function AdminDashboardPage() {
       <p className="mb-8 text-sm text-muted">
         {appSettings
           ? `${appSettings.current_season} season · ${appSettings.season_phase}${
-              currentWeekNumber ? ` · Week ${currentWeekNumber}` : ""
+              currentWeekName ? ` · ${currentWeekName}` : ""
             }`
           : "app_settings not configured yet"}
       </p>
@@ -106,7 +115,7 @@ export default async function AdminDashboardPage() {
         <div className="mb-8 rounded-lg border border-gold-500 bg-gold-500/10 p-4">
           <p className="mb-2 text-sm font-semibold text-gold-400">
             {missingPickEntries.length} active {missingPickEntries.length === 1 ? "entry hasn't" : "entries haven't"}{" "}
-            picked for Week {currentWeekNumber}
+            picked for {currentWeekName}
           </p>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink">
             {missingPickEntries.map((e) => (

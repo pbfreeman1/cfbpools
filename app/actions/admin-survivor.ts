@@ -18,6 +18,7 @@ export async function commitWeekResults(formData: FormData) {
     .from("schedule")
     .select("week_number")
     .eq("id", scheduleId)
+    .eq("league", "cfb")
     .single();
   if (weekErr || !week) {
     redirect("/admin/survivor/results?error=" + encodeURIComponent("Could not load that week"));

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { formatKickoff } from "@/lib/formatDate";
+import { weekLabel } from "@/lib/season";
 
 type TeamRef = { school_name: string; short_name: string | null; logo_url: string | null };
 
@@ -27,7 +28,11 @@ export default async function AdminAuditPage({
 
   const [{ data: allEntries }, { data: allWeeks }] = await Promise.all([
     supabase.from("survivor_entries").select("id, entry_name, entry_number").order("entry_number"),
-    supabase.from("schedule").select("id, week_number").order("week_number"),
+    supabase
+      .from("schedule")
+      .select("id, week_number, label, league")
+      .eq("league", "cfb")
+      .order("week_number"),
   ]);
 
   let query = supabase
@@ -53,7 +58,7 @@ export default async function AdminAuditPage({
       ? supabase.from("survivor_entries").select("id, entry_name, entry_number").in("id", entryIds)
       : Promise.resolve({ data: [] }),
     scheduleIds.length
-      ? supabase.from("schedule").select("id, week_number").in("id", scheduleIds)
+      ? supabase.from("schedule").select("id, week_number, label, league").in("id", scheduleIds)
       : Promise.resolve({ data: [] }),
     teamIds.length
       ? supabase.from("master_teams").select("id, school_name, short_name, logo_url").in("id", teamIds)
@@ -99,7 +104,7 @@ export default async function AdminAuditPage({
             <option value="">All weeks</option>
             {(allWeeks ?? []).map((w) => (
               <option key={w.id} value={w.id}>
-                Week {w.week_number}
+                {weekLabel(w)}
               </option>
             ))}
           </select>

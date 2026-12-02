@@ -7,9 +7,11 @@ import {
 } from "@/app/actions/pickem";
 import LeaderboardTable from "./LeaderboardTable";
 import type { PickemGameStatus } from "./GamesPanel";
+import { weekLabelWithDetail } from "@/lib/season";
 
 type GameRow = {
   id: string;
+  league: string;
   kickoff_time: string;
   status: string;
   home_score: number | null;
@@ -46,14 +48,18 @@ export default async function PickemLeaderboardPage({
   }
 
   const [{ data: week }, rows, lastSync, entrantNames, { data: gamesData }] = await Promise.all([
-    supabase.from("schedule").select("week_number, label").eq("id", scheduleId).single(),
+    supabase
+      .from("schedule")
+      .select("week_number, label, league")
+      .eq("id", scheduleId)
+      .single(),
     getPickemLeaderboard(scheduleId),
     getLastPickemSyncTime(),
     getPickemEntrantNames(scheduleId),
     supabase
       .from("games")
       .select(
-        `id, kickoff_time, status, home_score, away_score, home_spread, pickem_spread_override,
+        `id, league, kickoff_time, status, home_score, away_score, home_spread, pickem_spread_override,
          home_team:master_teams!games_home_team_id_fkey(id, school_name, short_name, logo_url),
          away_team:master_teams!games_away_team_id_fkey(id, school_name, short_name, logo_url)`
       )
@@ -70,6 +76,7 @@ export default async function PickemLeaderboardPage({
 
   const games: PickemGameStatus[] = ((gamesData ?? []) as unknown as GameRow[]).map((g) => ({
     id: g.id,
+    league: g.league,
     kickoffTime: g.kickoff_time,
     status: g.status,
     effectiveSpread: g.pickem_spread_override ?? g.home_spread,
@@ -96,7 +103,7 @@ export default async function PickemLeaderboardPage({
         Leaderboard
       </h1>
       <p className="mb-6 text-sm text-muted">
-        {week ? `Week ${week.week_number}${week.label ? ` — ${week.label}` : ""}` : ""}
+        {week ? weekLabelWithDetail(week) : ""}
       </p>
 
       <LeaderboardTable

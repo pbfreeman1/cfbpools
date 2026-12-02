@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import EditEntryForm, { type ExistingPick, type GameOption } from "./EditEntryForm";
+import { weekLabelWithDetail } from "@/lib/season";
 
 type TeamRef = {
   id: string;
@@ -14,6 +15,7 @@ type TeamRef = {
 
 type GameRow = {
   id: string;
+  league: string;
   kickoff_time: string;
   venue: string | null;
   home_spread: number | null;
@@ -73,11 +75,15 @@ export default async function EditPickemEntryPage({
   }
 
   const [{ data: week }, { data: gamesData }, { data: pickRows }] = await Promise.all([
-    supabase.from("schedule").select("week_number, label").eq("id", entry.schedule_id).single(),
+    supabase
+      .from("schedule")
+      .select("week_number, label, league")
+      .eq("id", entry.schedule_id)
+      .single(),
     supabase
       .from("games")
       .select(
-        `id, kickoff_time, venue, home_spread, pickem_spread_override,
+        `id, league, kickoff_time, venue, home_spread, pickem_spread_override,
          home_team:master_teams!games_home_team_id_fkey(id, school_name, short_name, mascot, logo_url, primary_color),
          away_team:master_teams!games_away_team_id_fkey(id, school_name, short_name, mascot, logo_url, primary_color)`
       )
@@ -91,6 +97,7 @@ export default async function EditPickemEntryPage({
 
   const gameOptions: GameOption[] = games.map((g) => ({
     id: g.id,
+    league: g.league,
     kickoffTime: g.kickoff_time,
     venue: g.venue,
     effectiveSpread: g.pickem_spread_override ?? g.home_spread,
@@ -126,7 +133,7 @@ export default async function EditPickemEntryPage({
       </h1>
       <p className="mb-6 text-sm text-muted">
         {entry.entry_name}
-        {week ? ` — Week ${week.week_number}${week.label ? ` — ${week.label}` : ""}` : ""}
+        {week ? ` — ${weekLabelWithDetail(week)}` : ""}
       </p>
 
       <EditEntryForm entryId={entryId} games={gameOptions} existingPicks={existingPicks} />

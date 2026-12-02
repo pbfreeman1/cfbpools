@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { weekLabel } from "@/lib/season";
 import {
   sendEmail,
   adminEmail,
@@ -225,6 +226,10 @@ export type PickemPickResult = "win" | "loss" | "push";
 
 export type PickemEntryPickDetail = {
   gameId: string;
+  // 'cfb' | 'nfl', derived from the game's teams rather than the game row —
+  // get_pickem_entry_picks doesn't return games.league, and the
+  // games_enforce_team_league trigger guarantees the two always agree.
+  league: string | null;
   kickoffTime: string;
   status: string;
   homeTeam: { id: string; name: string; logoUrl: string | null };
@@ -275,7 +280,7 @@ export async function getPickemEntryPicks(
   const teamIds = [...new Set(rows.flatMap((r) => [r.home_team_id, r.away_team_id]))];
   const { data: teamRows } = await supabase
     .from("master_teams")
-    .select("id, school_name, short_name, logo_url")
+    .select("id, school_name, short_name, logo_url, league")
     .in("id", teamIds);
 
   const teamById = new Map(
@@ -285,14 +290,16 @@ export async function getPickemEntryPicks(
         id: t.id as string,
         name: (t.short_name as string | null) || (t.school_name as string),
         logoUrl: (t.logo_url as string | null) ?? null,
+        league: (t.league as string | null) ?? null,
       },
     ])
   );
   const team = (id: string) =>
-    teamById.get(id) ?? { id, name: "—", logoUrl: null };
+    teamById.get(id) ?? { id, name: "—", logoUrl: null, league: null };
 
   return rows.map((r) => ({
     gameId: r.game_id,
+    league: team(r.home_team_id).league,
     kickoffTime: r.kickoff_time,
     status: r.status,
     homeTeam: team(r.home_team_id),
@@ -373,7 +380,11 @@ export async function sendPickemEntryEmails(
     if (!entry) return;
 
     const [{ data: week }, { data: pickRows }, { data: profile }] = await Promise.all([
-      supabase.from("schedule").select("week_number").eq("id", entry.schedule_id).single(),
+      supabase
+        .from("schedule")
+        .select("week_number, label, league")
+        .eq("id", entry.schedule_id)
+        .single(),
       supabase
         .from("pickem_picks")
         .select(
@@ -409,15 +420,17 @@ export async function sendPickemEntryEmails(
 
     const firstName = profile.first_name || "there";
     const email = profile.email;
+    const weekName = weekLabel(week);
 
     if (email) {
       await sendEmail({
         to: email,
-        subject: `You're in — Pick'em Week ${week.week_number}`,
+        subject: `You're in — Pick'em ${weekName}`,
         html: pickemEntryConfirmationEmail({
           firstName,
           entryName: entry.entry_name,
           weekNumber: week.week_number,
+          weekName,
           picks,
         }),
         stream: "picks",
@@ -429,13 +442,14 @@ export async function sendPickemEntryEmails(
       if (admin) {
         await sendEmail({
           to: admin,
-          subject: `New Pick'em entry — "${entry.entry_name}" (Week ${week.week_number})`,
+          subject: `New Pick'em entry — "${entry.entry_name}" (${weekName})`,
           html: adminNewPickemEntryEmail({
             firstName,
             lastName: profile.last_name || "",
             email: email || "",
             entryName: entry.entry_name,
             weekNumber: week.week_number,
+            weekName,
             picks,
             createdAt: formatKickoff(new Date()),
           }),

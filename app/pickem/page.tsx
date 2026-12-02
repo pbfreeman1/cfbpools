@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getPickemLeaderboard } from "@/app/actions/pickem";
 import OwnEntryCard, { type OwnEntryRecord } from "./OwnEntryCard";
+import { weekLabel } from "@/lib/season";
 
 export default async function PickemHomePage() {
   const supabase = await createClient();
@@ -16,13 +17,23 @@ export default async function PickemHomePage() {
 
   const scheduleId = appSettings?.current_week_id ?? null;
 
-  let week: { id: string; season: number; week_number: number; label: string | null } | null = null;
+  let week: {
+    id: string;
+    season: number;
+    week_number: number;
+    label: string | null;
+    league: string;
+  } | null = null;
   let ecount = 0;
   let openGamesCount = 0;
 
   if (scheduleId) {
     const [{ data: weekData }, { data: ecountRow }, { count: openCount }] = await Promise.all([
-      supabase.from("schedule").select("id, season, week_number, label").eq("id", scheduleId).single(),
+      supabase
+        .from("schedule")
+        .select("id, season, week_number, label, league")
+        .eq("id", scheduleId)
+        .single(),
       supabase.from("pickem_week_ecount").select("ecount").eq("schedule_id", scheduleId).maybeSingle(),
       // Mirrors prepare_pickem_entry()'s own "fewer than 6 games remaining
       // closes entry" check exactly — same table, same three filters — so
@@ -98,10 +109,28 @@ export default async function PickemHomePage() {
       <h1 className="mb-1 font-display text-3xl font-bold uppercase tracking-wide text-pickem-400">
         Weekly Pick&apos;em Pool
       </h1>
-      <p className="mb-6 text-sm text-muted">
+      <p className="mb-4 text-sm text-muted">
         Pick 6 games against the spread each week. Go 6-0 to win the pot — pushes count as
         losses.
       </p>
+      <div className="mb-6 rounded-lg border border-pickem-500/40 bg-pickem-500/10 p-4">
+        <p className="mb-1 flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wide text-pickem-400">
+          <span className="rounded-full bg-pickem-500 px-1.5 py-px text-[10px] font-bold text-white">
+            New
+          </span>
+          NFL games are now in the pool
+        </p>
+        <p className="text-sm text-muted">
+          Conference championship week mixes the college championship games with that
+          week&apos;s NFL slate. After that, the weekly pool runs on NFL games through the end
+          of the NFL regular season. Same rules, same $10 entry — and NFL weeks run Thursday
+          through Monday night, so Thursday and Monday games count too.{" "}
+          <Link href="/pickem/rules" className="text-pickem-400 hover:underline">
+            See the rules
+          </Link>
+          .
+        </p>
+      </div>
 
       {!scheduleId || !week ? (
         <p className="rounded-lg border border-edge bg-surface p-4 text-center text-sm text-muted">
@@ -112,7 +141,7 @@ export default async function PickemHomePage() {
           <div className="mb-6 rounded-lg border border-edge bg-surface p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="font-display text-lg font-semibold uppercase tracking-wide text-ink">
-                Week {week.week_number}
+                {weekLabel(week)}
               </h2>
               <span
                 className={`flex-shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${
@@ -122,11 +151,13 @@ export default async function PickemHomePage() {
                 {closed ? "Entries closed" : "Entries open"}
               </span>
             </div>
-            {week.label && <p className="mb-3 text-sm text-muted">{week.label}</p>}
+            {week.label && week.league !== "nfl" && (
+              <p className="mb-3 text-sm text-muted">{week.label}</p>
+            )}
             <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
               <div className="rounded-md bg-app px-3 py-3">
                 <p className="font-data text-2xl font-bold text-ink">{ecount}</p>
-                <p className="mt-1 text-xs text-muted">Week {week.week_number} Entry Count</p>
+                <p className="mt-1 text-xs text-muted">{weekLabel(week)} Entry Count</p>
               </div>
               <div className="rounded-md bg-app px-3 py-3">
                 <p className="font-data text-2xl font-bold text-ink">{openGamesCount}</p>
@@ -140,7 +171,7 @@ export default async function PickemHomePage() {
                     maximumFractionDigits: 0,
                   }).format(ecount * 10)}
                 </p>
-                <p className="mt-1 text-xs text-muted">Current Week {week.week_number} Tentative Pot*</p>
+                <p className="mt-1 text-xs text-muted">Current {weekLabel(week)} Tentative Pot*</p>
               </div>
             </div>
             <p className="mt-3 text-[11px] text-muted">
@@ -184,7 +215,7 @@ export default async function PickemHomePage() {
               {closed ? (
                 <div className="mb-6 rounded-lg border border-dashed border-pickem-500/40 bg-pickem-500/5 px-4 py-4 text-center">
                   <p className="font-display text-sm font-bold uppercase tracking-wide text-pickem-400">
-                    Entries closed for Week {week.week_number}
+                    Entries closed for {weekLabel(week)}
                   </p>
                   <p className="mt-1 text-xs text-muted">
                     Check back once next week&apos;s games are posted.
@@ -201,12 +232,12 @@ export default async function PickemHomePage() {
 
               {entries.length === 0 ? (
                 <p className="text-center text-sm text-muted">
-                  You don&apos;t have an entry for Week {week.week_number} yet.
+                  You don&apos;t have an entry for {weekLabel(week)} yet.
                 </p>
               ) : (
                 <>
                   <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
-                    Your entries — Week {week.week_number}
+                    Your entries — {weekLabel(week)}
                   </h2>
                   <div className="flex flex-col gap-2">
                     {entries.map((entry) => (

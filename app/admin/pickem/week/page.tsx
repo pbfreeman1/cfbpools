@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { updatePickemGame, clearPickemSpreadOverride, bulkSetPickemSelection } from "@/app/actions/admin-pickem";
-import { triggerSync } from "@/app/actions/admin-system";
+import { triggerPickemImport } from "@/app/actions/admin-system";
 import { GameMatchupLine } from "@/app/components/MatchupLine";
 import { formatKickoff } from "@/lib/formatDate";
 import { isFbsConference } from "@/lib/teams/classification";
+import { weekLabel } from "@/lib/season";
 import CheckboxBulkToggle from "./CheckboxBulkToggle";
 
 const BULK_FORM_ID = "pickem-bulk-select-form";
@@ -24,6 +25,7 @@ type GameRow = {
   home_spread: number | null;
   pickem_spread_override: number | null;
   pickem_selected: boolean;
+  league: string;
   home_team: TeamRef;
   away_team: TeamRef;
 };
@@ -47,23 +49,32 @@ export default async function AdminPickemWeekPage({
     supabase.from("app_settings").select("current_week_id").single(),
     supabase
       .from("schedule")
-      .select("id, season, week_number")
+      .select("id, season, week_number, label, league")
       .order("season", { ascending: false })
       .order("week_number"),
   ]);
 
   const scheduleId = params.schedule_id || appSettings?.current_week_id || "";
 
-  let week: { week_number: number; label: string | null } | null = null;
+  let week: {
+    week_number: number;
+    label: string | null;
+    league: string;
+    nfl_week: number | null;
+  } | null = null;
   let games: GameRow[] = [];
 
   if (scheduleId) {
     const [{ data: weekData }, { data: gamesData }] = await Promise.all([
-      supabase.from("schedule").select("week_number, label").eq("id", scheduleId).single(),
+      supabase
+        .from("schedule")
+        .select("week_number, label, league, nfl_week")
+        .eq("id", scheduleId)
+        .single(),
       supabase
         .from("games")
         .select(
-          `id, kickoff_time, status, home_spread, pickem_spread_override, pickem_selected,
+          `id, kickoff_time, status, home_spread, pickem_spread_override, pickem_selected, league,
            home_team:master_teams!games_home_team_id_fkey(id, school_name, short_name, logo_url, conference),
            away_team:master_teams!games_away_team_id_fkey(id, school_name, short_name, logo_url, conference)`
         )
@@ -84,6 +95,16 @@ export default async function AdminPickemWeekPage({
   // Unconfigured week (nothing selected yet) → every visible checkbox
   // starts checked. Otherwise reflect saved state exactly.
   const isUnconfiguredWeek = selectedCount === 0;
+
+  // Which import sources this week can actually use: a CFBD calendar week can
+  // pull CFB games, and any week carrying an nfl_week can pull that NFL slate
+  // (CFB Week 14 is both). Default to the widest option available.
+  const importOptions = [
+    ...(week?.league === "cfb" ? [{ value: "cfb", label: "CFB (CFBD)" }] : []),
+    ...(week?.nfl_week ? [{ value: "nfl", label: `NFL Week ${week.nfl_week} (Odds API)` }] : []),
+  ];
+  if (importOptions.length > 1) importOptions.push({ value: "both", label: "Both" });
+  const defaultImportOption = importOptions[importOptions.length - 1]?.value ?? "";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -121,7 +142,7 @@ export default async function AdminPickemWeekPage({
           <option value="">— Select a week —</option>
           {(weeks ?? []).map((w) => (
             <option key={w.id} value={w.id}>
-              {w.season} — Week {w.week_number}
+              {w.season} — {weekLabel(w)}
               {w.id === appSettings?.current_week_id ? " (current)" : ""}
             </option>
           ))}
@@ -146,7 +167,7 @@ export default async function AdminPickemWeekPage({
         <>
           <div className="mb-1 flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold uppercase tracking-wide text-ink">
-              Week {week?.week_number ?? "?"}
+              {week ? weekLabel(week) : "Week ?"}
             </h2>
             <span
               className={`rounded px-2 py-0.5 text-xs font-semibold ${
@@ -156,30 +177,45 @@ export default async function AdminPickemWeekPage({
               {selectedCount} added{selectedCount < 6 ? " — fewer than 6" : ""}
             </span>
           </div>
-          {week?.label && <p className="mb-4 text-sm text-muted">{week.label}</p>}
+          {week?.label && week.league !== "nfl" && (
+            <p className="mb-4 text-sm text-muted">{week.label}</p>
+          )}
 
           {/* Step 1 — refresh data. Never writes pickem_selected/pickem_spread_override. */}
-          <div className="mb-4 rounded-lg border border-edge bg-surface p-3">
-            <form action={triggerSync} className="flex flex-wrap items-center justify-between gap-3">
-              <input
-                type="hidden"
-                name="returnTo"
-                value={`/admin/pickem/week?schedule_id=${scheduleId}`}
-              />
-              <input type="hidden" name="week" value={week?.week_number ?? ""} />
-              <p className="text-xs text-muted">
-                <span className="font-semibold text-ink">Step 1.</span> Refresh this week&apos;s
-                games and lines from CFBD before selecting — this never changes what&apos;s
-                added or any locked spread.
-              </p>
-              <button
-                type="submit"
-                className="flex-shrink-0 rounded-md border border-edge px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-hover"
+          {importOptions.length > 0 && (
+            <div className="mb-4 rounded-lg border border-edge bg-surface p-3">
+              <form
+                action={triggerPickemImport}
+                className="flex flex-wrap items-center justify-between gap-3"
               >
-                Sync lines from CFBD
-              </button>
-            </form>
-          </div>
+                <input type="hidden" name="scheduleId" value={scheduleId} />
+                <p className="text-xs text-muted">
+                  <span className="font-semibold text-ink">Step 1.</span> Refresh this
+                  week&apos;s games and lines before selecting — this never changes what&apos;s
+                  added or any locked spread. CFB comes from CFBD; NFL from The Odds API.
+                </p>
+                <div className="flex flex-shrink-0 items-center gap-2">
+                  <select
+                    name="league"
+                    defaultValue={defaultImportOption}
+                    className="rounded-md border border-edge bg-app px-2 py-1.5 text-sm text-ink"
+                  >
+                    {importOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    className="rounded-md border border-edge px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-hover"
+                  >
+                    Import games &amp; lines
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
 
           {/* Step 2 — stage checkboxes locally, commit with one submit. */}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -211,8 +247,10 @@ export default async function AdminPickemWeekPage({
             {visibleGames.map((g) => {
               const hasOverride = g.pickem_spread_override !== null;
               const isOffPolicy = !isFbsMatchup(g);
+              const isNfl = g.league === "nfl";
+              const spreadSource = isNfl ? "Odds API" : "CFBD";
               // Added games show the locked, frozen truth; not-yet-added
-              // games preview the live CFBD value that submitting would lock.
+              // games preview the live synced value that submitting would lock.
               const spreadDefaultValue = g.pickem_selected
                 ? g.pickem_spread_override ?? g.home_spread
                 : g.home_spread;
@@ -275,7 +313,14 @@ export default async function AdminPickemWeekPage({
                           logo_url: g.away_team.logo_url,
                         }}
                       />
-                      <p className="mt-1 text-xs text-muted">{formatKickoff(g.kickoff_time)}</p>
+                      <p className="mt-1 flex items-center gap-2 text-xs text-muted">
+                        {isNfl && (
+                          <span className="rounded bg-gold-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gold-400">
+                            NFL
+                          </span>
+                        )}
+                        {formatKickoff(g.kickoff_time)}
+                      </p>
                     </div>
 
                     <div className="col-span-2 flex flex-col items-end gap-1.5 sm:col-span-1">
@@ -301,9 +346,11 @@ export default async function AdminPickemWeekPage({
                             hasOverride ? "bg-gold-500/10 text-gold-400" : "bg-surface-hover text-muted"
                           }`}
                         >
-                          {hasOverride ? "Override active" : "CFBD synced"}
+                          {hasOverride ? "Override active" : `${spreadSource} synced`}
                         </span>
-                        <span className="text-muted">CFBD: {g.home_spread ?? "—"}</span>
+                        <span className="text-muted">
+                          {spreadSource}: {g.home_spread ?? "—"}
+                        </span>
                         {hasOverride && (
                           <button
                             type="submit"
