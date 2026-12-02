@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type UIEvent } from "react";
+import { SEC_CHAMP_WEEK } from "@/lib/season";
 
 export type LockedPick = {
   shortName: string;
@@ -8,6 +9,9 @@ export type LockedPick = {
   isBonus: boolean;
   bonusShortName: string | null;
   bonusLogoUrl: string | null;
+  // SEC Championship column only: the entry's auto-assigned leftover team
+  // isn't playing in the title game, so the entry was eliminated before it.
+  ineligible?: boolean;
 };
 
 export type LockedEntry = {
@@ -66,11 +70,15 @@ function PickCell({
   const lostHere = entry.eliminatedWeek === week;
   const ring = lostHere ? "ring-2 ring-dead" : pick.isBonus ? "ring-1 ring-gold-500" : "ring-1 ring-black/10";
 
-  const title = pick.isBonus
-    ? `${pick.shortName} + ${pick.bonusShortName ?? "?"} — bonus week (both had to win)${
-        lostHere ? " — eliminated" : ""
-      }`
-    : `${pick.shortName}${lostHere ? " — eliminated" : ""}`;
+  const title = pick.ineligible
+    ? `${pick.shortName} — not playing in the SEC Championship, eliminated (no eligible team)`
+    : pick.isBonus
+      ? `${pick.shortName} + ${pick.bonusShortName ?? "?"} — bonus week (both had to win)${
+          lostHere ? " — eliminated" : ""
+        }`
+      : `${pick.shortName}${week === SEC_CHAMP_WEEK ? " — auto-assigned" : ""}${
+          lostHere ? " — eliminated" : ""
+        }`;
 
   return (
     <div title={title} className="relative">
@@ -84,7 +92,11 @@ function PickCell({
           <Logo src={pick.bonusLogoUrl} size={17} />
         </div>
       ) : (
-        <div className={`flex h-9 w-9 items-center justify-center rounded-md bg-white ${ring}`}>
+        <div
+          className={`flex h-9 w-9 items-center justify-center rounded-md bg-white ${ring} ${
+            pick.ineligible ? "opacity-60" : ""
+          }`}
+        >
           <Logo src={pick.logoUrl} size={24} />
         </div>
       )}
@@ -229,7 +241,15 @@ export default function LockedPicksList({
                     }`}
                     style={{ width: COL_W }}
                   >
-                    Wk{w}
+                    {w === SEC_CHAMP_WEEK ? (
+                      <span className="block text-[9px] leading-[1.1]">
+                        SEC
+                        <br />
+                        Champ
+                      </span>
+                    ) : (
+                      <>Wk{w}</>
+                    )}
                   </div>
                 ))}
               </div>
@@ -303,6 +323,13 @@ export default function LockedPicksList({
         <span className="text-dead">&#10005;</span> = lost that week &middot; &ndash; = no pick /
         already out.
       </p>
+      {weekNumbers.includes(SEC_CHAMP_WEEK) && (
+        <p className="mt-1 text-xs text-muted">
+          <span className="font-medium text-ink">SEC Champ</span> = each entry&apos;s one unused
+          team, auto-assigned. A <span className="text-dead">&#10005;</span> there means that team
+          isn&apos;t playing in the SEC Championship, so the entry was eliminated before it.
+        </p>
+      )}
       <p className="mt-1 text-xs text-muted">
         {filtered.length} of {entries.length} entries shown &middot; {totalActiveEntries} still
         alive.

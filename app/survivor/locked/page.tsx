@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { SEASON } from "@/lib/season";
+import { SEASON, SEC_CHAMP_WEEK } from "@/lib/season";
 import LockedPicksList, { type LockedEntry, type LockedPick } from "./LockedPicksList";
 import WeekFilterPills from "./WeekFilterPills";
 import WeeklyPickCountChart, { type WeekPickCountRow } from "./WeeklyPickCountChart";
@@ -33,7 +33,8 @@ export default async function LockedPicksPage({
     (weeks ?? []).find((w) => todayStr >= w.start_date && todayStr < w.end_date) ??
     (weeks ?? []).find((w) => todayStr < w.start_date) ??
     (weeks ?? [])[(weeks?.length ?? 1) - 1];
-  const currentWeekNumber = currentWeekRow?.week_number ?? 1;
+  // Nothing after the SEC Championship is a Survivor week (Army–Navy etc.).
+  const currentWeekNumber = Math.min(currentWeekRow?.week_number ?? 1, SEC_CHAMP_WEEK);
 
   const selectableWeeks = Array.from({ length: currentWeekNumber }, (_, i) => i + 1);
   const requestedWeek = parseInt(params.week ?? "", 10);
@@ -103,6 +104,7 @@ export default async function LockedPicksPage({
   type LockedViewRow = {
     entry_id: string;
     week_number: number;
+    team_id: string;
     team_name: string | null;
     team_short_name: string | null;
     team_logo_url: string | null;
@@ -118,7 +120,7 @@ export default async function LockedPicksPage({
       .from("survivor_picks_locked")
       .select(
         `id, entry_id, week_number,
-         team_name, team_short_name, team_logo_url,
+         team_id, team_name, team_short_name, team_logo_url,
          is_bonus_week, bonus_team_id,
          bonus_team_name, bonus_team_short_name, bonus_team_logo_url`
       )
@@ -150,6 +152,71 @@ export default async function LockedPicksPage({
     entry.picksByWeek[r.week_number] = pick;
   });
 
+  // SEC Championship column. The assigned team is no secret — it's the one
+  // SEC team an entry hasn't used across Weeks 1–13 — so it's derived from
+  // the (already public) locked picks and shown before kickoff, rather than
+  // waiting on survivor_picks_locked's kickoff gate. Only entries that made
+  // it through Week 13 get one: alive entries, plus those eliminated AT the
+  // SEC Championship because their leftover team isn't in the game.
+  const { data: secTeams } = await supabase
+    .from("master_teams")
+    .select("id, school_name, short_name, logo_url")
+    .eq("conference", "SEC");
+  const { data: champGameRows } = await supabase
+    .from("survivor_week_pick_counts")
+    .select("team_id, kickoff_time")
+    .eq("season", SEASON)
+    .eq("week_number", SEC_CHAMP_WEEK)
+    .not("kickoff_time", "is", null);
+  const champTeamIds = new Set((champGameRows ?? []).map((r) => r.team_id as string));
+
+  const usedByEntry = new Map<string, Set<string>>();
+  rows.forEach((r) => {
+    if (r.week_number >= SEC_CHAMP_WEEK) return;
+    const used = usedByEntry.get(r.entry_id) ?? new Set<string>();
+    used.add(r.team_id);
+    if (r.bonus_team_id) used.add(r.bonus_team_id);
+    usedByEntry.set(r.entry_id, used);
+  });
+
+  const champCountByTeam = new Map<string, number>();
+  const sec = secTeams ?? [];
+  byEntry.forEach((entry) => {
+    if (entry.eliminatedWeek !== null && entry.eliminatedWeek < SEC_CHAMP_WEEK) return;
+    const used = usedByEntry.get(entry.entryId);
+    if (!used || sec.length === 0) return;
+    const leftover = sec.filter((t) => !used.has(t.id));
+    if (leftover.length !== 1) return; // hasn't finished all 13 weeks + 2 bonus picks
+    const team = leftover[0];
+    const inGame = champTeamIds.has(team.id);
+    if (!entry.picksByWeek[SEC_CHAMP_WEEK]) {
+      entry.picksByWeek[SEC_CHAMP_WEEK] = {
+        shortName: team.short_name || team.school_name,
+        logoUrl: team.logo_url,
+        isBonus: false,
+        bonusShortName: null,
+        bonusLogoUrl: null,
+        ineligible: !inGame,
+      };
+    }
+    if (inGame && !entry.eliminated) {
+      champCountByTeam.set(team.id, (champCountByTeam.get(team.id) ?? 0) + 1);
+    }
+  });
+  const hasChampColumn = Array.from(byEntry.values()).some(
+    (e) => !!e.picksByWeek[SEC_CHAMP_WEEK]
+  );
+  if (hasChampColumn && !weekNumbers.includes(SEC_CHAMP_WEEK)) weekNumbers.push(SEC_CHAMP_WEEK);
+
+  // The chart's view zeroes counts until kickoff; for the SEC Championship
+  // the assignments are already known, so show them now.
+  const isChampWeek = selectedWeek === SEC_CHAMP_WEEK;
+  const chartRows = ((pickCountRows ?? []) as WeekPickCountRow[]).map((r) => {
+    if (!isChampWeek || r.kickoff_time === null) return r;
+    const n = champCountByTeam.get(r.team_id) ?? 0;
+    return { ...r, pick_count: n, bonus_pick_count: 0, total_pick_count: n };
+  });
+
   // Finalized bonus-pick count per entry — only weeks that have already
   // ended count; the current/future weeks' bonus picks are still pending.
   // Bonus picks are read off survivor_picks (is_bonus_week + bonus_team_id),
@@ -166,12 +233,15 @@ export default async function LockedPicksPage({
     if (entry) entry.bonusFinalizedCount += 1;
   });
 
-  // Alive entries first, then alphabetical by owner last name / first name /
-  // entry name within each group.
+  // Alive entries first, then eliminated entries by how long they lasted
+  // (latest elimination week first), then alphabetical by owner last name /
+  // first name / entry name within each group.
   const collator = new Intl.Collator("en", { sensitivity: "base" });
   const entries: LockedEntry[] = Array.from(byEntry.values())
     .sort((a, b) => {
       if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+      const byWeek = (b.eliminatedWeek ?? 0) - (a.eliminatedWeek ?? 0);
+      if (byWeek !== 0) return byWeek;
       const byLast = collator.compare(a.lastName, b.lastName);
       if (byLast !== 0) return byLast;
       const byFirst = collator.compare(a.firstName, b.firstName);
@@ -195,7 +265,8 @@ export default async function LockedPicksPage({
       </h1>
       <p className="mb-6 text-sm text-muted">
         Each pick appears once that week&apos;s game has kicked off. A split cell is a bonus
-        week &mdash; both teams had to win.
+        week &mdash; both teams had to win. SEC Championship teams are auto-assigned, so they
+        show right away.
       </p>
 
       <div>
@@ -206,7 +277,12 @@ export default async function LockedPicksPage({
         />
         <WeeklyPickCountChart
           weekNumber={selectedWeek}
-          rows={(pickCountRows ?? []) as WeekPickCountRow[]}
+          rows={chartRows}
+          subtitle={
+            isChampWeek
+              ? "Each alive entry's auto-assigned team for the title game."
+              : undefined
+          }
         />
       </div>
 

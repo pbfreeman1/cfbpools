@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SEC_CHAMP_WEEK, survivorWeekLabel } from "@/lib/season";
 
 // Plain link-based pill row for picking which week's pick-count chart to
 // view. Deliberately not WeekSelectorStrip — that component's pills carry
@@ -25,7 +26,9 @@ export default function WeekFilterPills({
             key={w}
             href={`/survivor/locked?week=${w}`}
             className={
-              "relative flex h-10 w-14 flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-semibold transition " +
+              "relative flex h-10 flex-shrink-0 " +
+              (w === SEC_CHAMP_WEEK ? "px-3 " : "w-14 ") +
+              "flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-semibold transition " +
               (isSelected
                 ? "border-gold-500 bg-gold-500/10 text-gold-400"
                 : "border-edge text-ink hover:bg-surface-hover")
@@ -37,7 +40,7 @@ export default function WeekFilterPills({
                 title="Current week"
               />
             )}
-            <span>Wk {w}</span>
+            <span className="whitespace-nowrap">{survivorWeekLabel(w)}</span>
           </Link>
         );
       })}
