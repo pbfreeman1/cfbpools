@@ -1,4 +1,5 @@
 import { isReadableOnDark } from "@/lib/color";
+import { survivorWeekLabel } from "@/lib/season";
 
 // Horizontal bar chart: for a single Survivor week, how many entries picked
 // each SEC team (regular + bonus). Data comes straight from the
@@ -34,9 +35,11 @@ function barColor(hex: string | null): string {
 export default function WeeklyPickCountChart({
   weekNumber,
   rows,
+  subtitle = "How many entries picked each team this week.",
 }: {
   weekNumber: number;
   rows: WeekPickCountRow[];
+  subtitle?: string;
 }) {
   if (rows.length === 0) return null;
 
@@ -53,11 +56,9 @@ export default function WeeklyPickCountChart({
   return (
     <section className="mb-8 rounded-lg border border-edge bg-surface p-4">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-        Week {weekNumber} pick counts
+        {survivorWeekLabel(weekNumber, "long")} pick counts
       </h2>
-      <p className="mb-1 mt-0.5 text-xs text-muted">
-        How many entries picked each team this week.
-      </p>
+      <p className="mb-1 mt-0.5 text-xs text-muted">{subtitle}</p>
 
       {allZero && (
         <p className="mb-3 mt-2 rounded-md border border-edge bg-app px-3 py-2 text-xs text-muted">
