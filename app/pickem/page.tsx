@@ -98,10 +98,28 @@ export default async function PickemHomePage() {
       <h1 className="mb-1 font-display text-3xl font-bold uppercase tracking-wide text-pickem-400">
         Weekly Pick&apos;em Pool
       </h1>
-      <p className="mb-6 text-sm text-muted">
+      <p className="mb-4 text-sm text-muted">
         Pick 6 games against the spread each week. Go 6-0 to win the pot — pushes count as
         losses.
       </p>
+      <div className="mb-6 rounded-lg border border-pickem-500/40 bg-pickem-500/10 p-4">
+        <p className="mb-1 flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wide text-pickem-400">
+          <span className="rounded-full bg-pickem-500 px-1.5 py-px text-[10px] font-bold text-white">
+            New
+          </span>
+          NFL games are now in the pool
+        </p>
+        <p className="text-sm text-muted">
+          Conference championship week mixes the college championship games with that
+          week&apos;s NFL slate. After that, the weekly pool runs on NFL games through the end
+          of the NFL regular season. Same rules, same $10 entry — and NFL weeks run Thursday
+          through Monday night, so Thursday and Monday games count too.{" "}
+          <Link href="/pickem/rules" className="text-pickem-400 hover:underline">
+            See the rules
+          </Link>
+          .
+        </p>
+      </div>
 
       {!scheduleId || !week ? (
         <p className="rounded-lg border border-edge bg-surface p-4 text-center text-sm text-muted">

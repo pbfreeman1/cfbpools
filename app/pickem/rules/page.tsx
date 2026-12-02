@@ -45,6 +45,37 @@ export default function PickemRulesPage() {
 
         <section>
           <h2 className="mb-2 font-display text-lg font-bold uppercase tracking-wide text-ink">
+            NFL games
+          </h2>
+          <ul className="flex list-disc flex-col gap-2 pl-5 text-muted">
+            <li>
+              <span className="text-ink">Conference championship week</span> mixes the college
+              conference championship games with that week&apos;s NFL games — pick your 6 from
+              either or both.
+            </li>
+            <li>
+              After that, the weekly slate is <span className="text-ink">NFL games only</span>,
+              through the end of the NFL regular season.
+            </li>
+            <li>
+              NFL weeks run <span className="text-ink">Thursday through Monday night</span>.
+              Thursday and Monday games are part of the slate, and each pick still locks at its
+              own kickoff — so if you want a Thursday game, get your entry in before it kicks
+              off.
+            </li>
+            <li>
+              A week&apos;s pot isn&apos;t settled until its last game (often Monday night) is
+              final.
+            </li>
+            <li>
+              Everything else is unchanged: 6 picks against the spread, 6-0 wins, a push counts
+              as a loss, and $10 per entry.
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 className="mb-2 font-display text-lg font-bold uppercase tracking-wide text-ink">
             Entries
           </h2>
           <p className="text-muted">

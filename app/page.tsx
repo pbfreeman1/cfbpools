@@ -148,9 +148,17 @@ export default async function Home() {
                   Open
                 </span>
               </div>
-              <p className="mb-5 text-sm text-muted">
+              <p className="mb-3 text-sm text-muted">
                 Pick 6 games against the spread each week. Go 6-0 to win the pot.
               </p>
+              <div className="mb-5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-pickem-500/40 bg-pickem-500/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-pickem-400">
+                  <span className="rounded-full bg-pickem-500 px-1.5 py-px text-[10px] font-bold text-white">
+                    New
+                  </span>
+                  Now including NFL games
+                </span>
+              </div>
 
               <div className="mb-5 flex items-end justify-between rounded-lg border border-edge bg-app px-4 py-4">
                 <div>
