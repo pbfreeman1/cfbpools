@@ -133,8 +133,8 @@ export async function triggerPickemImport(formData: FormData) {
       if (credits) bits.push(`${String(credits)} Odds API credits left`);
       const noSpread = (data?.noSpread ?? []) as string[];
       if (noSpread.length > 0) bits.push(`no line yet: ${noSpread.join(", ")}`);
-      const skipped = (data?.skipped ?? []) as string[];
-      if (skipped.length > 0) bits.push(`skipped: ${skipped.join(", ")}`);
+      const skipped = (data?.skipped ?? []) as { game: string; reason: string }[];
+      if (skipped.length > 0) bits.push(`skipped: ${skipped.map((s) => s.game).join(", ")}`);
       if (data?.oddsError) bits.push(`odds warning: ${String(data.oddsError)}`);
       parts.push(bits.join(" — "));
     }
