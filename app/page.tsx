@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { ENTRY_DEADLINE } from "@/lib/season";
+import { ENTRY_DEADLINE, weekLabel } from "@/lib/season";
 import { formatDeadline } from "@/lib/formatDate";
 import CountdownTimer from "@/app/components/CountdownTimer";
 import LogoMosaic from "@/app/components/LogoMosaic";
@@ -22,13 +22,13 @@ export default async function Home() {
     .single();
 
   let hasPickemEntry = false;
-  let pickemWeekNumber: number | null = null;
+  let pickemWeekName: string | null = null;
   let pickemEcount = 0;
   if (appSettings?.current_week_id) {
     const [{ data: pickemWeek }, { data: ecountRow }] = await Promise.all([
       supabase
         .from("schedule")
-        .select("week_number")
+        .select("week_number, label, league")
         .eq("id", appSettings.current_week_id)
         .single(),
       supabase
@@ -37,7 +37,7 @@ export default async function Home() {
         .eq("schedule_id", appSettings.current_week_id)
         .maybeSingle(),
     ]);
-    pickemWeekNumber = pickemWeek?.week_number ?? null;
+    pickemWeekName = pickemWeek ? weekLabel(pickemWeek) : null;
     pickemEcount = ecountRow?.ecount ?? 0;
 
     if (user) {
@@ -51,7 +51,7 @@ export default async function Home() {
   }
 
   const pickemCtaLabel = hasPickemEntry
-    ? `Week ${pickemWeekNumber ?? ""} Pick'em Home`.trim()
+    ? `${pickemWeekName ?? ""} Pick'em Home`.trim()
     : "Enter the Pick'em Pool";
 
   return (

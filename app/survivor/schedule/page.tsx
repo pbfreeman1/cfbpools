@@ -35,7 +35,12 @@ export default async function SchedulePage({
   const supabase = await createClient();
 
   const [{ data: weeks }, { data: secTeams }] = await Promise.all([
-    supabase.from("schedule").select("id, week_number, start_date, end_date").eq("season", SEASON).order("week_number"),
+    supabase
+      .from("schedule")
+      .select("id, week_number, start_date, end_date")
+      .eq("season", SEASON)
+      .eq("league", "cfb")
+      .order("week_number"),
     supabase.from("master_teams").select("id, school_name").eq("conference", "SEC").order("school_name"),
   ]);
 

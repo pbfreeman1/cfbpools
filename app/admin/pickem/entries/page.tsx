@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { weekLabel, weekLabelWithDetail } from "@/lib/season";
 import { formatKickoff } from "@/lib/formatDate";
 import DeletePickemEntryButton from "./DeletePickemEntryButton";
 
@@ -33,7 +34,7 @@ export default async function AdminPickemEntriesPage({
     supabase.from("app_settings").select("current_week_id").single(),
     supabase
       .from("schedule")
-      .select("id, season, week_number")
+      .select("id, season, week_number, label, league")
       .order("season", { ascending: false })
       .order("week_number"),
   ]);
@@ -52,14 +53,18 @@ export default async function AdminPickemEntriesPage({
     return qs ? `${path}?${qs}` : path;
   };
 
-  let week: { week_number: number; label: string | null } | null = null;
+  let week: { week_number: number; label: string | null; league: string } | null = null;
   let entries: EntryRow[] = [];
   const pickCountByEntry = new Map<string, number>();
   const editCountByEntry = new Map<string, number>();
 
   if (scheduleId) {
     const [{ data: weekData }, { data: entriesData }] = await Promise.all([
-      supabase.from("schedule").select("week_number, label").eq("id", scheduleId).single(),
+      supabase
+        .from("schedule")
+        .select("week_number, label, league")
+        .eq("id", scheduleId)
+        .single(),
       supabase
         .from("pickem_entries")
         .select(
@@ -140,7 +145,7 @@ export default async function AdminPickemEntriesPage({
         </Link>
       </div>
       <p className="mb-4 text-sm text-muted">
-        {week ? `Week ${week.week_number}${week.label ? ` — ${week.label}` : ""} — ` : ""}
+        {week ? `${weekLabelWithDetail(week)} — ` : ""}
         {entries.length} total {entries.length === 1 ? "entry" : "entries"}.
         {params.schedule_id && scheduleId !== appSettings?.current_week_id && (
           <span className="ml-1 text-gold-400">(viewing a non-current week)</span>
@@ -156,7 +161,7 @@ export default async function AdminPickemEntriesPage({
           <option value="">— Select a week —</option>
           {(weeks ?? []).map((w) => (
             <option key={w.id} value={w.id}>
-              {w.season} — Week {w.week_number}
+              {w.season} — {weekLabel(w)}
               {w.id === appSettings?.current_week_id ? " (current)" : ""}
             </option>
           ))}

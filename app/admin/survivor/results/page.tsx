@@ -74,8 +74,31 @@ export default async function AdminSurvivorResultsPage({
     .from("schedule")
     .select("week_number, label")
     .eq("id", scheduleId)
+    .eq("league", "cfb")
     .single();
-  const weekNumber = week?.week_number ?? 0;
+
+  // Survivor only runs in CFB weeks. Once the current week is an NFL-only
+  // Pick'em week the lookup above returns nothing, so say so rather than
+  // rendering an empty "Week 0".
+  if (!week) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <h1 className="mb-4 font-display text-2xl font-bold uppercase tracking-wide text-gold-400">
+          Weekly Results
+        </h1>
+        <p className="text-sm text-muted">
+          The current week is an NFL-only Pick&apos;em week, so there are no Survivor results
+          to enter. Pick a CFB week in{" "}
+          <Link href="/admin/season" className="text-gold-400 hover:underline">
+            Season Control
+          </Link>{" "}
+          to enter results for it.
+        </p>
+      </div>
+    );
+  }
+
+  const weekNumber = week.week_number;
 
   const { data: gamesData } = await supabase
     .from("games")

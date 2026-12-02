@@ -181,6 +181,11 @@ export function ExpandablePicks({
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted">
+                    {pick.league === "nfl" && (
+                      <span className="mr-1.5 rounded bg-pickem-500/15 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-pickem-300">
+                        NFL
+                      </span>
+                    )}
                     {scoreKnown
                       ? `${pick.awayTeam.name} ${pick.awayScore} – ${pick.homeTeam.name} ${pick.homeScore}`
                       : formatScheduleRow(pick.kickoffTime)}

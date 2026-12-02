@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import NewEntryForm, { type GameOption } from "./NewEntryForm";
+import { weekLabel, weekLabelWithDetail } from "@/lib/season";
 
 type TeamRef = {
   id: string;
@@ -14,6 +15,7 @@ type TeamRef = {
 
 type GameRow = {
   id: string;
+  league: string;
   kickoff_time: string;
   venue: string | null;
   status: string;
@@ -54,11 +56,15 @@ export default async function NewPickemEntryPage({
   }
 
   const [{ data: week }, { data: gamesData }, { count: openCount }] = await Promise.all([
-    supabase.from("schedule").select("id, season, week_number, label").eq("id", scheduleId).single(),
+    supabase
+      .from("schedule")
+      .select("id, season, week_number, label, league")
+      .eq("id", scheduleId)
+      .single(),
     supabase
       .from("games")
       .select(
-        `id, kickoff_time, venue, status, home_spread, pickem_spread_override,
+        `id, league, kickoff_time, venue, status, home_spread, pickem_spread_override,
          home_team:master_teams!games_home_team_id_fkey(id, school_name, short_name, mascot, logo_url, primary_color),
          away_team:master_teams!games_away_team_id_fkey(id, school_name, short_name, mascot, logo_url, primary_color)`
       )
@@ -92,6 +98,7 @@ export default async function NewPickemEntryPage({
 
   const gameOptions: GameOption[] = games.map((g) => ({
     id: g.id,
+    league: g.league,
     kickoffTime: g.kickoff_time,
     venue: g.venue,
     effectiveSpread: g.pickem_spread_override ?? g.home_spread,
@@ -120,14 +127,13 @@ export default async function NewPickemEntryPage({
         New Pick&apos;em Entry
       </h1>
       <p className="mb-6 text-sm text-muted">
-        Week {week.week_number}
-        {week.label ? ` — ${week.label}` : ""}
+        {weekLabelWithDetail(week)}
       </p>
 
       {closed ? (
         <div className="rounded-lg border border-dashed border-pickem-500/40 bg-pickem-500/5 px-4 py-4 text-center">
           <p className="font-display text-sm font-bold uppercase tracking-wide text-pickem-400">
-            Entries closed for Week {week.week_number}
+            Entries closed for {weekLabel(week)}
           </p>
           <p className="mt-1 text-xs text-muted">
             Fewer than 6 games remain before kickoff this week. Check back once next week&apos;s

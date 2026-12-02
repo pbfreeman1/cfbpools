@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/service";
 import { sendEmailWithResult, unsubscribeUrl } from "@/lib/email";
+import { weekLabel } from "@/lib/season";
 import {
   survivorSaturdayRecapEmail,
   pickemSaturdayRecapEmail,
@@ -32,7 +33,8 @@ export type JobOutcome =
   | "failed"
   | "skipped_duplicate"
   | "not_due"
-  | "no_current_week";
+  | "no_current_week"
+  | "not_survivor_week";
 
 export type JobResult = {
   jobType: WeeklyJobType;
@@ -344,9 +346,10 @@ type PickemGameJoin = {
 async function buildPickemSaturdayTargets(
   supabase: Supa,
   scheduleId: string,
-  weekNumber: number
+  weekNumber: number,
+  weekName: string
 ): Promise<{ targets: SendTarget[]; recipientCount: number }> {
-  const subject = `Week ${weekNumber} College Football Pickem Pool`;
+  const subject = `${weekName} College Football Pickem Pool`;
 
   const { data: entryRows } = await supabase
     .from("pickem_entries")
@@ -432,6 +435,7 @@ async function buildPickemSaturdayTargets(
     html: pickemSaturdayRecapEmail({
       firstName: firstNameByEmail.get(email) || "there",
       weekNumber,
+      weekName,
       entries: entryList,
       ecount,
       leaderboardUrl: `${SITE_URL}/pickem/leaderboard`,
@@ -497,9 +501,11 @@ async function buildSurvivorFridayReminderTargets(
 
 // -- Orchestration --------------------------------------------------------
 
-const SUBJECT_FOR: Record<WeeklyJobType, (week: number) => string> = {
+// `weekName` is the week's display name ("Week 14", "NFL Week 14"); the two
+// Survivor jobs only ever run on CFB weeks, so theirs is always "Week N".
+const SUBJECT_FOR: Record<WeeklyJobType, (week: number, weekName: string) => string> = {
   survivor_saturday: (w) => `2026 SEC Survivor Pool - Week ${w}`,
-  pickem_saturday: (w) => `Week ${w} College Football Pickem Pool`,
+  pickem_saturday: (_w, name) => `${name} College Football Pickem Pool`,
   survivor_friday_reminder: (w) => `2026 SEC Survivor Pool: Missing Week ${w} Pick`,
 };
 
@@ -508,6 +514,7 @@ async function runJob(
   job: WeeklyJobType,
   scheduleId: string,
   weekNumber: number,
+  weekName: string,
   force: boolean
 ): Promise<JobResult> {
   // In force mode, clear a prior failed/pending attempt so a manual retry
@@ -521,7 +528,7 @@ async function runJob(
       .in("status", ["failed", "pending"]);
   }
 
-  const subject = SUBJECT_FOR[job](weekNumber);
+  const subject = SUBJECT_FOR[job](weekNumber, weekName);
 
   // Claim via the unique (job_type, schedule_id) constraint.
   const { data: claimed, error: claimError } = await supabase
@@ -552,7 +559,12 @@ async function runJob(
           ? buildPickemSaturdayTargets
           : buildSurvivorFridayReminderTargets;
 
-    const { targets, recipientCount } = await builder(supabase, scheduleId, weekNumber);
+    const { targets, recipientCount } = await builder(
+      supabase,
+      scheduleId,
+      weekNumber,
+      weekName
+    );
     const { sent, skipped, failed } = await runSendBatch(
       supabase,
       campaignId,
@@ -607,13 +619,26 @@ export async function runWeeklyEmails(
   const scheduleId = (appSettings?.current_week_id as string | null) ?? null;
 
   let weekNumber: number | null = null;
+  // Survivor only runs in CFB weeks; the NFL-only Pick'em weeks at the end of
+  // the season have no Survivor picks, so its recap and missing-pick reminder
+  // must not fire on them. The Pick'em recap runs on every week.
+  let isSurvivorWeek = false;
+  let weekName = "";
   if (scheduleId) {
     const { data: week } = await supabase
       .from("schedule")
-      .select("week_number")
+      .select("week_number, label, league")
       .eq("id", scheduleId)
       .single();
     weekNumber = (week?.week_number as number | null) ?? null;
+    isSurvivorWeek = week?.league === "cfb";
+    weekName = week
+      ? weekLabel({
+          week_number: week.week_number as number,
+          label: week.label as string | null,
+          league: week.league as string | null,
+        })
+      : "";
   }
 
   const results: JobResult[] = [];
@@ -626,7 +651,11 @@ export async function runWeeklyEmails(
       results.push({ jobType: job, outcome: "no_current_week" });
       continue;
     }
-    results.push(await runJob(supabase, job, scheduleId, weekNumber, force));
+    if (!isSurvivorWeek && job !== "pickem_saturday") {
+      results.push({ jobType: job, outcome: "not_survivor_week" });
+      continue;
+    }
+    results.push(await runJob(supabase, job, scheduleId, weekNumber, weekName, force));
   }
 
   return { etTime: label, scheduleId, weekNumber, results };

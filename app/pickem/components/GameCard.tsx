@@ -13,6 +13,9 @@ export type GameTeam = {
 
 export type GameOption = {
   id: string;
+  // 'cfb' | 'nfl' — only used to badge NFL games; every Pick'em rule is
+  // league-agnostic. Optional so callers that don't badge can omit it.
+  league?: string | null;
   kickoffTime: string;
   venue: string | null;
   effectiveSpread: number | null;
@@ -86,9 +89,16 @@ export function GameCard({
   return (
     <div className={`rounded-lg border p-3 ${cardClass}`}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
-        <span>
-          {formatScheduleRow(game.kickoffTime)}
-          {game.venue ? ` · ${game.venue}` : ""}
+        <span className="flex items-center gap-1.5">
+          {game.league === "nfl" && (
+            <span className="rounded bg-pickem-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-pickem-300">
+              NFL
+            </span>
+          )}
+          <span>
+            {formatScheduleRow(game.kickoffTime)}
+            {game.venue ? ` · ${game.venue}` : ""}
+          </span>
         </span>
         <div className="flex items-center gap-1.5">
           {isLocked && variant !== "saved" && (

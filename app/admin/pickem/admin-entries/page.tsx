@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { formatKickoff } from "@/lib/formatDate";
+import { weekLabel } from "@/lib/season";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import DeletePickemEntryButton from "../entries/DeletePickemEntryButton";
 
@@ -111,8 +112,16 @@ export default async function AdminPickemAdminEntriesPage({
 
   const [{ data: weeksData }, { data: recordRows }, { data: pickRows }] = await Promise.all([
     scheduleIds.length
-      ? supabase.from("schedule").select("id, season, week_number, label").in("id", scheduleIds)
-      : Promise.resolve({ data: [] as { id: string; season: number; week_number: number; label: string | null }[] }),
+      ? supabase.from("schedule").select("id, season, week_number, label, league").in("id", scheduleIds)
+      : Promise.resolve({
+          data: [] as {
+            id: string;
+            season: number;
+            week_number: number;
+            label: string | null;
+            league: string;
+          }[],
+        }),
     entryIds.length
       ? supabase
           .from("pickem_entry_records")
@@ -209,7 +218,7 @@ export default async function AdminPickemAdminEntriesPage({
             <section key={scheduleId}>
               <h2 className="mb-4 flex items-baseline justify-between border-b border-edge pb-2 font-display text-lg font-bold uppercase tracking-wide text-gold-400">
                 <span>
-                  Week {week?.week_number ?? "?"}
+                  {week ? weekLabel(week) : "Week ?"}
                   {week?.label ? (
                     <span className="ml-2 text-sm font-normal normal-case text-muted">
                       {week.label}

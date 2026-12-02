@@ -73,6 +73,7 @@ export default async function AdminSurvivorEntryDetailPage({
     .from("schedule")
     .select("id, week_number, label")
     .eq("season", SEASON)
+    .eq("league", "cfb")
     .order("week_number");
   const scheduleIds = (weeks ?? []).map((w) => w.id);
 

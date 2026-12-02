@@ -123,6 +123,7 @@ export async function savePick(formData: FormData) {
     .from("schedule")
     .select("week_number")
     .eq("id", scheduleId)
+    .eq("league", "cfb")
     .single();
   const weekParam = weekRow ? `&week=${weekRow.week_number}` : "";
 

@@ -28,6 +28,7 @@ export default async function MissingPicksPage({
     .from("schedule")
     .select("id, week_number, label, start_date")
     .eq("season", SEASON)
+    .eq("league", "cfb")
     .order("week_number");
   const weeks = (weeksData ?? []) as Week[];
 

@@ -7,6 +7,7 @@ import { formatScheduleRow } from "@/lib/formatDate";
 
 export type PickemGameStatus = {
   id: string;
+  league?: string | null;
   kickoffTime: string;
   status: string;
   effectiveSpread: number | null;
@@ -74,6 +75,11 @@ export default function GamesPanel({ games }: { games: PickemGameStatus[] }) {
                     }}
                   />
                   <p className="mt-0.5 text-[11px] text-muted">
+                    {g.league === "nfl" && (
+                      <span className="mr-1.5 rounded bg-pickem-500/15 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-pickem-300">
+                        NFL
+                      </span>
+                    )}
                     {formatScheduleRow(g.kickoffTime)}
                     {homeSpread ? ` · ${g.homeTeam.name} ${homeSpread}` : ""}
                     {scoreKnown
