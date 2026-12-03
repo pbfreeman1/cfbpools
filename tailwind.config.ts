@@ -32,6 +32,15 @@ const config: Config = {
           500: "#4C7EFF",
           600: "#3860D9",
         },
+        // Third pool identity accent (Bowl Pick'em) — violet, so it reads as
+        // its own pool next to gold (Survivor) / blue (Pick'em) and never
+        // collides with alive/dead green/red used for right/wrong picks.
+        bowl: {
+          300: "#D4C2FF",
+          400: "#B69CFF",
+          500: "#9470FF",
+          600: "#7A55E8",
+        },
       },
       fontFamily: {
         display: ["var(--font-display)", "sans-serif"],

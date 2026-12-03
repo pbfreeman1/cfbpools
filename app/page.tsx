@@ -5,6 +5,7 @@ import { formatDeadline } from "@/lib/formatDate";
 import CountdownTimer from "@/app/components/CountdownTimer";
 import LogoMosaic from "@/app/components/LogoMosaic";
 import PoolCardsScroller from "@/app/components/PoolCardsScroller";
+import { getBowlPoolSummary, getBowlSettings } from "@/lib/bowlData";
 
 export default async function Home() {
   const supabase = await createClient();
@@ -50,6 +51,24 @@ export default async function Home() {
     }
   }
 
+  // Bowl Pick'em card shows once entries open (or the pool already has
+  // entries), so prod stays unchanged until the admin flips signups on.
+  const bowlSettings = await getBowlSettings(supabase);
+  const bowlSummary = await getBowlPoolSummary(supabase, bowlSettings.season);
+  const showBowl = bowlSettings.signupsOpen || bowlSummary.ecount > 0;
+  const bowlDeadlinePassed = bowlSummary.entryDeadline
+    ? new Date(bowlSummary.entryDeadline).getTime() <= Date.now()
+    : false;
+  let bowlEntryCount = 0;
+  if (showBowl && user) {
+    const { count } = await supabase
+      .from("bowl_entries")
+      .select("id", { count: "exact", head: true })
+      .eq("season", bowlSettings.season)
+      .eq("user_id", user.id);
+    bowlEntryCount = count ?? 0;
+  }
+
   const pickemCtaLabel = hasPickemEntry
     ? `${pickemWeekName ?? ""} Pick'em Home`.trim()
     : "Enter the Pick'em Pool";
@@ -72,6 +91,56 @@ export default async function Home() {
         {/* Pool cards */}
         <div className="pb-4">
           <PoolCardsScroller>
+            {showBowl && (
+              <section className="relative flex h-full flex-col overflow-hidden rounded-xl border-2 border-bowl-500/45 bg-surface/95 p-6 shadow-[0_0_50px_-15px_rgba(148,112,255,0.45)] backdrop-blur-sm">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-ink">
+                    Bowl Pick&apos;em
+                  </h2>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold uppercase tracking-wide ${
+                      bowlDeadlinePassed ? "bg-bowl-500/15 text-bowl-300" : "bg-alive/15 text-alive"
+                    }`}
+                  >
+                    {bowlDeadlinePassed ? "Live" : "Open"}
+                  </span>
+                </div>
+                <p className="mb-5 text-sm text-muted">
+                  Pick every bowl game straight up and every Playoff game against the spread. Most
+                  points wins.
+                </p>
+                <div className="mb-5 grid grid-cols-2 gap-2 rounded-lg border border-edge bg-app px-4 py-4 text-center">
+                  <div>
+                    <p className="font-data text-3xl font-black leading-none tabular-nums text-ink sm:text-4xl">
+                      {bowlSummary.ecount}
+                    </p>
+                    <p className="mt-1.5 font-display text-[10px] uppercase tracking-[0.15em] text-muted">
+                      Entries
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-data text-3xl font-black leading-none tabular-nums text-ink sm:text-4xl">
+                      {bowlSummary.gamesIncluded}
+                    </p>
+                    <p className="mt-1.5 font-display text-[10px] uppercase tracking-[0.15em] text-muted">
+                      Games
+                    </p>
+                  </div>
+                </div>
+                {!bowlDeadlinePassed && bowlSummary.entryDeadline && (
+                  <div className="mb-5">
+                    <CountdownTimer target={bowlSummary.entryDeadline} label="Entries close in" />
+                  </div>
+                )}
+                <Link
+                  href="/bowl"
+                  className="mt-auto block rounded-lg bg-bowl-500 px-6 py-4 text-center font-display text-base font-bold uppercase tracking-wide text-white shadow-lg shadow-bowl-500/20 transition hover:bg-bowl-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bowl-300 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                >
+                  {bowlEntryCount > 0 ? "Bowl Pick'em Home" : bowlDeadlinePassed ? "View Leaderboard" : "Enter the Bowl Pool"}
+                </Link>
+              </section>
+            )}
+
             {/* SEC Survivor Pool */}
             <section className="relative flex h-full flex-col overflow-hidden rounded-xl border-2 border-gold-500/50 bg-surface/95 p-6 shadow-[0_0_50px_-15px_rgba(245,185,66,0.4)] backdrop-blur-sm">
               <div className="mb-3 flex items-center justify-between">

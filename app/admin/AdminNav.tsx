@@ -26,6 +26,15 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string }[] }[] 
     ],
   },
   {
+    label: "Bowl Pick'em",
+    items: [
+      { href: "/admin/bowl", label: "Overview" },
+      { href: "/admin/bowl/games", label: "Games & Lines" },
+      { href: "/admin/bowl/entries", label: "Entries" },
+      { href: "/admin/bowl/exclusions", label: "Exclusions" },
+    ],
+  },
+  {
     label: "Site",
     items: [
       { href: "/admin/users", label: "Users" },
@@ -57,7 +66,10 @@ export default function AdminNav() {
             // route lights up, not both the index and the specific page.
             const active =
               pathname === item.href ||
-              (item.href !== "/admin" && item.href !== "/admin/pickem" && pathname.startsWith(item.href));
+              (item.href !== "/admin" &&
+                item.href !== "/admin/pickem" &&
+                item.href !== "/admin/bowl" &&
+                pathname.startsWith(item.href));
             return (
               <Link
                 key={item.href}

@@ -4,5 +4,5 @@
  * passed in as children.
  */
 export default function PoolCardsScroller({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-col gap-4 md:grid md:grid-cols-2">{children}</div>;
+  return <div className="flex flex-col gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
