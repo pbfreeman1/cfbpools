@@ -592,3 +592,174 @@ export function survivorFridayReminderEmail({
     ${bulkFooter(unsubscribeUrl)}
   `);
 }
+
+// -- Bowl Pick'em ---------------------------------------------------------------
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+const BOWL_URL = "https://cfbpools.com/bowl";
+const BOWL_COLOR = "#7A55E8";
+
+export type BowlEmailPick = { bowlName: string; dateLabel: string; pickLabel: string; points: number };
+
+export function bowlEntryConfirmationEmail({
+  firstName,
+  entryName,
+  isNew,
+  tiebreaker,
+  picks,
+  entryFee,
+  venmoHandle,
+}: {
+  firstName: string;
+  entryName: string;
+  isNew: boolean;
+  tiebreaker: number | null;
+  picks: BowlEmailPick[];
+  entryFee: number;
+  venmoHandle: string;
+}) {
+  const rows = picks
+    .map(
+      (p) => `<tr>
+        <td style="padding: 3px 10px 3px 0; font-size: 13px; color: #8B93A7; white-space: nowrap;">${esc(p.dateLabel)}</td>
+        <td style="padding: 3px 10px 3px 0; font-size: 13px;">${esc(p.bowlName)}${p.points > 1 ? ` <span style="color: ${BOWL_COLOR};">(${p.points} pts)</span>` : ""}</td>
+        <td style="padding: 3px 0; font-size: 13px;"><strong>${esc(p.pickLabel)}</strong></td>
+      </tr>`
+    )
+    .join("");
+  const heading = isNew ? "You're in — Bowl Pick'em" : "Bowl Pick'em picks updated";
+  return wrapper(`
+    <h1 style="font-size: 20px; margin: 0 0 12px;">${heading}</h1>
+    <p>Hi ${esc(firstName)},</p>
+    <p>${isNew ? "Your entry" : "Here are the current picks for"} <strong>${esc(entryName)}</strong>:</p>
+    <table style="border-collapse: collapse; margin: 8px 0 12px;">${rows}</table>
+    ${tiebreaker !== null ? `<p>Tiebreaker (National Championship total points): <strong>${tiebreaker}</strong></p>` : ""}
+    ${
+      isNew
+        ? `<p style="background: #F4F0FF; border-radius: 6px; padding: 10px 12px;">Entry fee: <strong>$${entryFee}</strong> via Venmo to <strong>${esc(venmoHandle)}</strong>. Please put your entry name in the Venmo note.</p>`
+        : ""
+    }
+    <p>You can change any pick until that game kicks off. CFP picks open one round at a time — we'll email you when the next round is ready.</p>
+    <p><a href="${BOWL_URL}" style="color: ${BOWL_COLOR};">Go to Bowl Pick'em &rarr;</a></p>
+  `);
+}
+
+export function adminNewBowlEntryEmail({
+  name,
+  email,
+  entryName,
+  entryCount,
+  createdAt,
+}: {
+  name: string;
+  email: string;
+  entryName: string;
+  entryCount: number;
+  createdAt: string;
+}) {
+  return wrapper(`
+    <h1 style="font-size: 18px; margin: 0 0 12px;">New Bowl Pick&apos;em entry</h1>
+    <table style="border-collapse: collapse;">
+      ${detailRow("Entry", esc(entryName))}
+      ${detailRow("Account", `${esc(name)} (${esc(email)})`)}
+      ${detailRow("Entry count", String(entryCount))}
+      ${detailRow("Created", createdAt)}
+    </table>
+  `);
+}
+
+/** Bulk notice to every entrant — "next CFP round is open" or "you're missing picks". */
+export function bowlBroadcastEmail({
+  heading,
+  bodyHtml,
+  unsubUrl,
+}: {
+  heading: string;
+  bodyHtml: string;
+  unsubUrl: string | null;
+}) {
+  return wrapper(`
+    <h1 style="font-size: 20px; margin: 0 0 12px;">${esc(heading)}</h1>
+    ${bodyHtml}
+    <p style="margin-top: 16px;"><a href="${BOWL_URL}" style="display: inline-block; background: ${BOWL_COLOR}; color: #fff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">Make your picks &rarr;</a></p>
+    ${bulkFooter(unsubUrl)}
+  `);
+}
+
+/**
+ * Sends one email per recipient through Resend's batch endpoint (100 per
+ * request) on the "updates" stream, honoring both 'all' and 'bulk'
+ * unsubscribes. For admin-triggered bowl notices to the whole field, where
+ * one-request-per-recipient would blow through Resend's rate limit and the
+ * server action's time budget.
+ */
+export async function sendBulkEmails(
+  recipients: string[],
+  build: (email: string, unsubUrl: string | null) => { subject: string; html: string }
+): Promise<{ sent: number; skipped: number; failed: number; error?: string }> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_UPDATES;
+  if (!apiKey || !from) {
+    return { sent: 0, skipped: 0, failed: recipients.length, error: "RESEND_API_KEY or RESEND_FROM_UPDATES not set" };
+  }
+
+  const unique = [...new Set(recipients.map((r) => r.trim().toLowerCase()).filter(Boolean))];
+  let suppressed = new Set<string>();
+  try {
+    const svc = createServiceClient();
+    const { data } = await svc.from("email_unsubscribes").select("email, scope").in("email", unique);
+    suppressed = new Set((data ?? []).map((r) => (r.email as string).toLowerCase()));
+  } catch {
+    // fail open, same as suppressionReason()
+  }
+  const targets = unique.filter((e) => !suppressed.has(e));
+
+  let sent = 0;
+  let failed = 0;
+  let lastError: string | undefined;
+  for (let i = 0; i < targets.length; i += 100) {
+    const chunk = targets.slice(i, i + 100);
+    const payload = chunk.map((to) => {
+      const url = unsubscribeUrl(to);
+      const { subject, html } = build(to, url);
+      return {
+        from,
+        to,
+        subject,
+        html,
+        ...(url
+          ? {
+              headers: {
+                "List-Unsubscribe": `<${url}>, <mailto:pbfreeman7314@gmail.com?subject=unsubscribe>`,
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+              },
+            }
+          : {}),
+      };
+    });
+    try {
+      const res = await fetch("https://api.resend.com/emails/batch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        failed += chunk.length;
+        lastError = `${res.status} ${await res.text()}`;
+      } else {
+        sent += chunk.length;
+      }
+    } catch (err) {
+      failed += chunk.length;
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  return { sent, skipped: unique.length - targets.length, failed, ...(lastError ? { error: lastError } : {}) };
+}
