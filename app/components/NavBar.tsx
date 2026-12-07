@@ -36,6 +36,7 @@ export default async function NavBar() {
   const mobileLinks = [
     { href: "/survivor", label: "Survivor" },
     { href: "/pickem", label: "Pick'em" },
+    { href: "/bowl", label: "Bowl Pick'em" },
     ...(user
       ? [
           { href: "/dashboard", label: "Dashboard" },
@@ -63,6 +64,9 @@ export default async function NavBar() {
           </Link>
           <Link href="/pickem" className="text-ink hover:text-gold-400">
             Pick&apos;em
+          </Link>
+          <Link href="/bowl" className="text-ink hover:text-gold-400">
+            Bowls
           </Link>
           {user ? (
             <>
