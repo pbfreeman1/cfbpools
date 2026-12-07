@@ -68,10 +68,51 @@ export function formatMonthDay(input: string | Date): string {
   return formatEastern(input, { month: "short", day: "numeric" });
 }
 
+/** "2026-09-05" — the Eastern calendar day, for grouping games by day. */
+export function etDateKey(input: string | Date): string {
+  return toDate(input).toLocaleDateString("en-CA", { timeZone: ET_TIME_ZONE });
+}
+
 /** "Sep 5, 7:00 PM ET" — short month + day + time, no year (compact deadline callouts). */
 export function formatDeadline(input: string | Date): string {
   return (
     formatEastern(input, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) +
     " ET"
   );
+}
+
+/** ISO -> "2026-12-15T17:30" in Eastern Time, for <input type="datetime-local">. */
+export function toEtInputValue(input: string | Date): string {
+  const d = toDate(input);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: ET_TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(d)
+      .map((p) => [p.type, p.value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+/** "2026-12-15T17:30" entered as Eastern Time -> ISO UTC string (DST-aware). */
+export function fromEtInputValue(local: string): string | null {
+  const m = local.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number);
+  // Treat the wall time as UTC, then shift by however far ET was from UTC
+  // at that instant (checked twice to settle across a DST boundary).
+  let guess = Date.UTC(y, mo - 1, d, h, mi);
+  for (let i = 0; i < 2; i++) {
+    const shown = toEtInputValue(new Date(guess));
+    const [sy, smo, sd, sh, smi] = shown.match(/\d+/g)!.map(Number);
+    const diff = Date.UTC(sy, smo - 1, sd, sh, smi) - Date.UTC(y, mo - 1, d, h, mi);
+    guess -= diff;
+  }
+  return new Date(guess).toISOString();
 }
