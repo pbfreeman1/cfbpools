@@ -96,6 +96,7 @@ const amountRange = (f: PotFigures) => {
 const ELIMINATOR_RULES = (f: PotFigures) => [
   "Bowl season is split into 3 slates: Dec 18–19, Dec 29–31, and Jan 1–2 (see the matchups under “How the formats work” below).",
   "Before each slate, pick ONE SEC team to win its bowl or CFP game. Win and you advance; lose and you're eliminated.",
+  "Miss a pick and you're eliminated. No auto-picks, no excuses.",
   `Everyone still alive after all 3 slates splits the prize (${f.alive} entries are starting).`,
   "If every remaining entry loses in the same slate, those entries split the prize, so the pot always gets paid out.",
 ];

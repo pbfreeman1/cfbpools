@@ -142,7 +142,11 @@ export default async function SurvivorTiebreakerPage({
             <h3 className="mb-1 font-semibold text-ink">SEC Bowl Eliminator</h3>
             <p className="mb-3 text-muted">
               Think of it as a mini Survivor Pool for bowl season. Bowl season is split into three slates. In each slate, pick one SEC team to win its
-              game. If they win, you move on; if they lose, you&apos;re eliminated. Everyone who
+              game. If they win, you move on; if they lose, you&apos;re eliminated.{" "}
+              <span className="text-ink">
+                Miss a pick and you&apos;re eliminated. No auto-picks, no excuses.
+              </span>{" "}
+              Everyone who
               survives all three slates splits the prize. If every remaining entry loses in the
               same slate, those entries split it.
             </p>
