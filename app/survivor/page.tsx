@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { SEASON, ENTRY_DEADLINE } from "@/lib/season";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { isReadableOnDark } from "@/lib/color";
-import { formatMonthDay } from "@/lib/formatDate";
+import { formatMonthDay, formatDeadline } from "@/lib/formatDate";
 import CountdownTimer from "@/app/components/CountdownTimer";
 import MatchupStrip from "@/app/components/MatchupStrip";
 import EntryCreatedModal from "@/app/survivor/EntryCreatedModal";
@@ -260,6 +260,35 @@ export default async function SurvivorHomePage({
   }
   const canCreateAnother = user && entries.length < 2 && !deadlinePassed;
 
+  // End-of-season tiebreaker survey: alive entries get a banner linking to
+  // /survivor/tiebreaker while the survey is open and before its deadline.
+  let tiebreaker: { deadline: string | null; voted: number; total: number } | null = null;
+  const aliveEntries = entries.filter((e) => e.status === "active");
+  if (user && aliveEntries.length > 0) {
+    const { data: tbSettings } = await supabase
+      .from("app_settings")
+      .select("survivor_tiebreaker_open, survivor_tiebreaker_deadline")
+      .single();
+    const tbDeadline = tbSettings?.survivor_tiebreaker_deadline ?? null;
+    const tbOpen =
+      !!tbSettings?.survivor_tiebreaker_open &&
+      (!tbDeadline || new Date() <= new Date(tbDeadline));
+    if (tbOpen) {
+      const { data: tbVotes } = await supabase
+        .from("survivor_tiebreaker_votes")
+        .select("entry_id")
+        .in(
+          "entry_id",
+          aliveEntries.map((e) => e.id)
+        );
+      tiebreaker = {
+        deadline: tbDeadline,
+        voted: tbVotes?.length ?? 0,
+        total: aliveEntries.length,
+      };
+    }
+  }
+
   const missingPickEntries: { id: string; name: string }[] = [];
   if (user && currentWeek) {
     entries.forEach((e) => {
@@ -293,6 +322,28 @@ export default async function SurvivorHomePage({
         <p className="mb-4 rounded-md bg-alive/10 px-3 py-2 text-sm text-alive">
           Bonus pick confirmed{params.week ? ` for Week ${params.week}` : ""}.
         </p>
+      )}
+
+      {tiebreaker && (
+        <Link
+          href="/survivor/tiebreaker"
+          className="mb-6 block rounded-md border border-gold-500 bg-gold-500/10 px-4 py-3 transition hover:bg-gold-500/20"
+        >
+          <p className="text-sm font-semibold text-gold-400">
+            {tiebreaker.voted >= tiebreaker.total
+              ? "Tiebreaker survey — your vote is in"
+              : "You're still alive! Vote in the tiebreaker survey"}
+          </p>
+          <p className="mt-1 text-xs text-ink">
+            {tiebreaker.voted >= tiebreaker.total
+              ? "You can change your vote until voting closes"
+              : "Split the pot or play a Bowl Season tiebreaker"}
+            {tiebreaker.deadline && <> &middot; Closes {formatDeadline(tiebreaker.deadline)}</>}
+          </p>
+          <p className="mt-2 text-sm font-medium text-gold-400">
+            {tiebreaker.voted >= tiebreaker.total ? "Review my vote" : "Vote now"} &rarr;
+          </p>
+        </Link>
       )}
 
       {missingPickEntries.length > 0 && currentWeek && (

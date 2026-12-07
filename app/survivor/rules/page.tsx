@@ -72,7 +72,7 @@ export default function SurvivorRulesPage() {
           </h2>
           <p className="text-muted">
             The pool continues until there&apos;s one sole survivor. If multiple entries are
-            still alive after the SEC Championship, then they will have the option to compete in a Bowl Season tiebreaker or split the pot. 
+            still alive after the SEC Championship, then they will have the option to compete in a Bowl Season tiebreaker or split the pot. Splitting the pot requires a unanimous vote of the remaining entries.
           </p>
         </section>
       </div>
