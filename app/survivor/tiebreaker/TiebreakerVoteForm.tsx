@@ -4,6 +4,7 @@ import { useState } from "react";
 import { submitTiebreakerVote } from "@/app/actions/survivor-tiebreaker";
 import {
   TIEBREAKER_OPTIONS,
+  FORMAT_PRIMERS,
   GUARANTEED_AMOUNTS,
   guaranteedRemaining,
   usd,
@@ -93,11 +94,47 @@ export default function TiebreakerVoteForm({
             Used if the pot isn&apos;t split. Your 1st choice gets 3 points, 2nd gets 2, 3rd gets 1.
             Most points wins.
           </p>
+          <div className="mb-4 rounded-md border border-gold-500/40 bg-gold-500/5 px-3 py-2.5">
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gold-400">
+              The two games
+            </p>
+            {FORMAT_PRIMERS.map((p) => (
+              <p key={p.name} className="mb-1.5 text-sm text-muted last:mb-0">
+                <span className="font-semibold text-ink">{p.name}:</span> {p.summary}
+              </p>
+            ))}
+            <p className="mt-2 text-xs text-muted">
+              Each game can pay out three ways: winner take all, a guaranteed payout to everyone
+              first, or (Pick&apos;em only) tiered payouts to the top 3. Tap any option below for the
+              full details, or{" "}
+              <a href="#formats" className="font-medium text-gold-400 hover:underline">
+                see all the rules and bowl matchups
+              </a>
+              .
+            </p>
+          </div>
           <ul className="mb-4 flex flex-col gap-2">
             {TIEBREAKER_OPTIONS.map((o) => (
-              <li key={o.code} className="rounded-md border border-edge px-3 py-2">
-                <p className="text-sm font-semibold text-ink">{o.label}</p>
-                <p className="text-xs text-muted">{o.describe(figures)}</p>
+              <li key={o.code} className="rounded-md border border-edge">
+                <details className="group">
+                  <summary className="flex cursor-pointer list-none items-start justify-between gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+                    <span>
+                      <span className="block text-sm font-semibold text-ink">{o.label}</span>
+                      <span className="block text-xs text-muted">{o.describe(figures)}</span>
+                    </span>
+                    <span className="mt-0.5 flex-shrink-0 whitespace-nowrap text-xs font-medium text-gold-400">
+                      <span className="group-open:hidden">More details &#9662;</span>
+                      <span className="hidden group-open:inline">Hide &#9652;</span>
+                    </span>
+                  </summary>
+                  <ul className="list-disc border-t border-edge px-3 py-2.5 pl-8 text-xs leading-relaxed text-muted">
+                    {o.details(figures).map((line) => (
+                      <li key={line} className="mb-1 last:mb-0">
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               </li>
             ))}
           </ul>

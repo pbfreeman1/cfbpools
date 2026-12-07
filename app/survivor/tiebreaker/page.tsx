@@ -135,13 +135,13 @@ export default async function SurvivorTiebreakerPage({
           })}
 
           {/* Format details */}
-          <section className="mb-6 rounded-lg border border-edge bg-surface p-4 text-sm">
+          <section id="formats" className="mb-6 scroll-mt-6 rounded-lg border border-edge bg-surface p-4 text-sm">
             <h2 className="mb-2 font-display text-lg font-bold uppercase tracking-wide text-ink">
               How the formats work
             </h2>
             <h3 className="mb-1 font-semibold text-ink">SEC Bowl Eliminator</h3>
             <p className="mb-3 text-muted">
-              Bowl season is split into three slates. In each slate, pick one SEC team to win its
+              Think of it as a mini Survivor Pool for bowl season. Bowl season is split into three slates. In each slate, pick one SEC team to win its
               game. If they win, you move on; if they lose, you&apos;re eliminated. Everyone who
               survives all three slates splits the prize. If every remaining entry loses in the
               same slate, those entries split it.
