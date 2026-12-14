@@ -289,6 +289,43 @@ export default async function SurvivorHomePage({
     }
   }
 
+  // SEC Bowl Eliminator (the tiebreaker): banner for a user with an entry in
+  // the field while any slate is open for picks.
+  let eliminator: { slates: string[]; missing: number } | null = null;
+  if (user && aliveEntries.length > 0) {
+    const { data: openSlates } = await supabase
+      .from("survivor_elim_slates")
+      .select("id, label, season")
+      .eq("picks_open", true)
+      .order("slate_number");
+    // Board RPC carries each entry's derived Eliminator status, so entries
+    // already knocked out don't get nagged.
+    const { data: boardRows } = (openSlates ?? []).length
+      ? await supabase.rpc("get_survivor_elim_board", { p_season: openSlates![0].season })
+      : { data: [] };
+    const elimEntries = [
+      ...new Set(
+        ((boardRows ?? []) as { entry_id: string; is_own: boolean; eliminated_slate: number | null }[])
+          .filter((r) => r.is_own && r.eliminated_slate === null)
+          .map((r) => r.entry_id)
+      ),
+    ];
+    if (elimEntries.length > 0 && (openSlates ?? []).length > 0) {
+      const { data: elimPicks } = await supabase
+        .from("survivor_elim_picks")
+        .select("entry_id, slate_id")
+        .in("entry_id", elimEntries)
+        .in(
+          "slate_id",
+          (openSlates ?? []).map((s) => s.id)
+        );
+      eliminator = {
+        slates: (openSlates ?? []).map((s) => s.label as string),
+        missing: elimEntries.length * (openSlates ?? []).length - (elimPicks ?? []).length,
+      };
+    }
+  }
+
   const missingPickEntries: { id: string; name: string }[] = [];
   if (user && currentWeek) {
     entries.forEach((e) => {
@@ -342,6 +379,26 @@ export default async function SurvivorHomePage({
           </p>
           <p className="mt-2 text-sm font-medium text-gold-400">
             {tiebreaker.voted >= tiebreaker.total ? "Review my vote" : "Vote now"} &rarr;
+          </p>
+        </Link>
+      )}
+
+      {eliminator && (
+        <Link
+          href="/survivor/eliminator"
+          className="mb-6 block rounded-md border border-gold-500 bg-gold-500/10 px-4 py-3 transition hover:bg-gold-500/20"
+        >
+          <p className="text-sm font-semibold text-gold-400">
+            {eliminator.missing > 0
+              ? "SEC Bowl Eliminator — make your pick"
+              : "SEC Bowl Eliminator — your pick is in"}
+          </p>
+          <p className="mt-1 text-xs text-ink">
+            {eliminator.slates.join(", ")} open
+            {eliminator.missing > 0 ? " · miss a pick and you're eliminated" : " · you can change it until kickoff"}
+          </p>
+          <p className="mt-2 text-sm font-medium text-gold-400">
+            {eliminator.missing > 0 ? "Pick now" : "Review my pick"} &rarr;
           </p>
         </Link>
       )}
