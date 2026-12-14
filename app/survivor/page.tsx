@@ -295,7 +295,7 @@ export default async function SurvivorHomePage({
   if (user && aliveEntries.length > 0) {
     const { data: openSlates } = await supabase
       .from("survivor_elim_slates")
-      .select("id, label, season")
+      .select("id, label, season, picks_required")
       .eq("picks_open", true)
       .order("slate_number");
     // Board RPC carries each entry's derived Eliminator status, so entries
@@ -321,7 +321,10 @@ export default async function SurvivorHomePage({
         );
       eliminator = {
         slates: (openSlates ?? []).map((s) => s.label as string),
-        missing: elimEntries.length * (openSlates ?? []).length - (elimPicks ?? []).length,
+        missing:
+          elimEntries.length *
+            (openSlates ?? []).reduce((n, s) => n + ((s.picks_required as number) ?? 1), 0) -
+          (elimPicks ?? []).length,
       };
     }
   }
@@ -395,7 +398,7 @@ export default async function SurvivorHomePage({
           </p>
           <p className="mt-1 text-xs text-ink">
             {eliminator.slates.join(", ")} open
-            {eliminator.missing > 0 ? " · miss a pick and you're eliminated" : " · you can change it until kickoff"}
+            {eliminator.missing > 0 ? " · miss a pick and you're eliminated" : " · you can change it until the slate's first kickoff"}
           </p>
           <p className="mt-2 text-sm font-medium text-gold-400">
             {eliminator.missing > 0 ? "Pick now" : "Review my pick"} &rarr;

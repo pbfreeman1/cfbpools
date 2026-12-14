@@ -8,15 +8,25 @@ import {
   elimPot,
   entryStatus,
   reasonLabel,
+  slateLockTime,
   slateOptions,
   slateState,
   type ElimTeam,
 } from "@/lib/survivorEliminator";
-import { ELIM_GAME_SELECT, loadBoard, loadElimSettings, loadSlates, teamIndex, toElimGame } from "@/lib/survivorEliminatorData";
+import {
+  ELIM_GAME_SELECT,
+  loadBoard,
+  loadElimSettings,
+  loadSlates,
+  loadTiebreakerGame,
+  teamIndex,
+  toElimGame,
+} from "@/lib/survivorEliminatorData";
 import {
   addSlate,
   addSlateGame,
-  adminClearEliminatorPick,
+  adminClearEliminatorPicks,
+  adminSetTiebreaker,
   adminSetEliminatorPick,
   adminSetResultOverride,
   createDefaultSlates,
@@ -57,7 +67,7 @@ export default async function AdminSurvivorEliminatorPage({
       supabase.from("survivor_pool_stats").select("total_entries").single(),
       supabase
         .from("survivor_elim_picks")
-        .select("id, entry_id, slate_id, team_id, bowl_game_id, result_override, updated_at"),
+        .select("id, entry_id, slate_id, pick_slot, team_id, bowl_game_id, result_override, updated_at"),
       supabase
         .from("survivor_elim_participants")
         .select(
@@ -77,10 +87,27 @@ export default async function AdminSurvivorEliminatorPage({
 
   const now = Date.now();
   const teams = teamIndex(slates);
-  const outcome = computeOutcome(slates, board);
+  const tbGame = await loadTiebreakerGame(supabase, settings.tiebreakerGameId);
+  const outcome = computeOutcome(slates, board, tbGame);
   const figures = elimPot(stats?.total_entries ?? 0, board.length, settings.guaranteedAmount);
-  const picks = picksData ?? [];
-  const pickByKey = new Map(picks.map((p) => [`${p.entry_id}:${p.slate_id}`, p]));
+  type PickRow = {
+    id: string;
+    entry_id: string;
+    slate_id: string;
+    pick_slot: number;
+    team_id: string;
+    bowl_game_id: string;
+    result_override: string | null;
+    updated_at: string;
+  };
+  const picks = (picksData ?? []) as PickRow[];
+  // All of an entry's picks in a slate, in slot order.
+  const picksByKey = new Map<string, PickRow[]>();
+  for (const p of [...picks].sort((a, b) => a.pick_slot - b.pick_slot)) {
+    const k = `${p.entry_id}:${p.slate_id}`;
+    picksByKey.set(k, [...(picksByKey.get(k) ?? []), p]);
+  }
+  const allGames = ((gamesData ?? []) as unknown as Parameters<typeof toElimGame>[0][]).map(toElimGame);
 
   const participants = (partData ?? []).map((p) => {
     const entry = p.entry as unknown as { entry_name: string | null; entry_number: number; user: Owner | null } | null;
@@ -96,9 +123,7 @@ export default async function AdminSurvivorEliminatorPage({
   const notSeeded = (aliveSurvivor ?? []).filter((e) => !partById.has(e.id)).length;
 
   const inSlate = new Set(slates.flatMap((s) => s.games.map((g) => g.id)));
-  const candidateGames = ((gamesData ?? []) as unknown as Parameters<typeof toElimGame>[0][])
-    .map(toElimGame)
-    .filter((g) => !inSlate.has(g.id));
+  const candidateGames = allGames.filter((g) => !inSlate.has(g.id));
 
   const ownerName = (o: Owner | null) =>
     o ? [o.first_name, o.last_name].filter(Boolean).join(" ") || o.email || "—" : "—";
@@ -165,12 +190,30 @@ export default async function AdminSurvivorEliminatorPage({
             <input type="checkbox" name="noReuse" defaultChecked={settings.noTeamReuse} className="accent-gold-500" />
             Each team can only be used once
           </label>
+          <label className="flex flex-col gap-1 text-sm text-ink">
+            Tiebreaker game (total points)
+            <select name="tiebreakerGameId" defaultValue={settings.tiebreakerGameId ?? ""} className={`${input} max-w-xs`}>
+              <option value="">None (finalists split)</option>
+              {allGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {gameLabel(g)}
+                </option>
+              ))}
+            </select>
+          </label>
           <button type="submit" className={btn}>
             Save
           </button>
         </div>
         <p className="mt-2 text-xs text-muted">
           The prize shown to players is the pot minus the guaranteed payout for every Eliminator entry.
+          {tbGame && (
+            <>
+              {" "}
+              Tiebreaker: {tbGame.label}
+              {tbGame.final ? ` — final total ${tbGame.total}` : ""}. Guesses lock with the first slate.
+            </>
+          )}
         </p>
       </form>
 
@@ -193,6 +236,7 @@ export default async function AdminSurvivorEliminatorPage({
                   <th className={th}>Entry</th>
                   <th className={th}>Owner</th>
                   <th className={th}>Status</th>
+                  <th className={th}>Tiebreaker</th>
                   <th className={th}>Manual elimination</th>
                   <th className={th}></th>
                 </tr>
@@ -212,6 +256,23 @@ export default async function AdminSurvivorEliminatorPage({
                         </td>
                         <td className={`${td} ${st === "eliminated" ? "text-dead" : st === "winner" ? "text-gold-400" : "text-alive"}`}>
                           {st === "eliminated" ? reasonLabel(b?.reason ?? null, b?.eliminatedSlate ?? null) : st === "winner" ? "Winner" : "Alive"}
+                        </td>
+                        <td className={td}>
+                          <form action={adminSetTiebreaker} className="flex items-center gap-1">
+                            <input type="hidden" name="entryId" value={p.entryId} />
+                            <input
+                              type="number"
+                              name="tiebreaker"
+                              min={0}
+                              max={250}
+                              defaultValue={b?.tiebreaker ?? ""}
+                              placeholder="—"
+                              className={`${input} w-20`}
+                            />
+                            <button type="submit" className={btnGhost}>
+                              Set
+                            </button>
+                          </form>
                         </td>
                         <td className={td}>
                           <form action={setParticipantElimination} className="flex flex-wrap items-center gap-1">
@@ -279,13 +340,16 @@ export default async function AdminSurvivorEliminatorPage({
       {slates.map((s) => {
         const state = slateState(s, now);
         const entering = board.filter((e) => e.eliminatedSlate === null || e.eliminatedSlate >= s.number);
-        const picked = entering.filter((e) => pickByKey.has(`${e.entryId}:${s.id}`));
-        const missing = entering.filter((e) => !pickByKey.has(`${e.entryId}:${s.id}`));
+        const countFor = (e: { entryId: string }) => picksByKey.get(`${e.entryId}:${s.id}`)?.length ?? 0;
+        const picked = entering.filter((e) => countFor(e) >= s.picksRequired);
+        const missing = entering.filter((e) => countFor(e) < s.picksRequired);
         const options = slateOptions(s);
+        const lockTime = slateLockTime(s);
         const teamCounts = new Map<string, number>();
-        picked.forEach((e) => {
-          const t = pickByKey.get(`${e.entryId}:${s.id}`)!.team_id as string;
-          teamCounts.set(t, (teamCounts.get(t) ?? 0) + 1);
+        entering.forEach((e) => {
+          for (const p of picksByKey.get(`${e.entryId}:${s.id}`) ?? []) {
+            teamCounts.set(p.team_id, (teamCounts.get(p.team_id) ?? 0) + 1);
+          }
         });
 
         return (
@@ -304,7 +368,17 @@ export default async function AdminSurvivorEliminatorPage({
                 <input name="label" defaultValue={s.label} className={input} />
               </label>
               <label className="flex flex-col gap-1 text-sm text-ink">
-                Lock all picks at (Eastern, optional)
+                Picks
+                <select name="picksRequired" defaultValue={s.picksRequired} className={input}>
+                  {[1, 2, 3].map((n) => (
+                    <option key={n} value={n}>
+                      {n} {n === 1 ? "team" : "teams"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm text-ink">
+                Earlier lock (Eastern, optional)
                 <input type="datetime-local" name="lockAt" defaultValue={s.lockAt ? toEasternLocalInput(s.lockAt) : ""} className={input} />
               </label>
               <label className="flex items-center gap-2 text-sm text-ink">
@@ -316,9 +390,9 @@ export default async function AdminSurvivorEliminatorPage({
               </button>
             </form>
             <p className="-mt-2 mb-4 text-xs text-muted">
-              With no lock time, each pick locks at its own game&apos;s kickoff, and entries without a pick are
-              eliminated once the slate&apos;s last game kicks off.
-              {s.lockAt && <> Lock time: {formatDeadline(s.lockAt)}.</>}
+              All picks in this slate lock together at its first kickoff (or the earlier lock above, if set).
+              Entries without all {s.picksRequired} pick{s.picksRequired === 1 ? "" : "s"} at lock are eliminated.
+              {lockTime && <> Locks {formatDeadline(lockTime)}.</>}
             </p>
 
             {/* Games */}
@@ -397,16 +471,14 @@ export default async function AdminSurvivorEliminatorPage({
                   <tr>
                     <th className={th}>Entry</th>
                     <th className={th}>Pick</th>
-                    <th className={th}>Result</th>
-                    <th className={th}>Set pick (admin)</th>
-                    <th className={th}>Override</th>
+                    <th className={th}>Result / override</th>
+                    <th className={th}>Set picks (admin)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {entering.map((e) => {
-                    const p = pickByKey.get(`${e.entryId}:${s.id}`);
-                    const cell = e.cells.get(s.number);
-                    const res = cell?.result ?? null;
+                    const ps = picksByKey.get(`${e.entryId}:${s.id}`) ?? [];
+                    const results = e.cells.get(s.number)?.results ?? [];
                     return (
                       <tr key={e.entryId} className="border-t border-edge">
                         <td className={td}>
@@ -414,59 +486,85 @@ export default async function AdminSurvivorEliminatorPage({
                           <span className="block text-xs text-muted">{e.owner}</span>
                         </td>
                         <td className={td}>
-                          {p ? (
-                            <>
-                              <TeamLabel team={teams.get(p.team_id as string)} />
-                              <span className="block text-xs text-muted">{formatDeadline(p.updated_at as string)}</span>
-                            </>
-                          ) : (
-                            <span className="text-gold-400">No pick</span>
+                          {ps.length === 0 && <span className="text-gold-400">No pick</span>}
+                          {ps.map((p) => (
+                            <span key={p.id} className="block">
+                              <TeamLabel team={teams.get(p.team_id)} />
+                            </span>
+                          ))}
+                          {ps.length > 0 && ps.length < s.picksRequired && (
+                            <span className="block text-xs text-gold-400">
+                              {ps.length} of {s.picksRequired}
+                            </span>
+                          )}
+                          {ps.length > 0 && (
+                            <span className="block text-xs text-muted">
+                              {formatDeadline(ps.map((p) => p.updated_at).sort().reverse()[0])}
+                            </span>
                           )}
                         </td>
-                        <td className={`${td} ${res === "win" ? "text-alive" : res === "loss" ? "text-dead" : "text-muted"}`}>
-                          {p ? res ?? "pending" : e.eliminatedSlate === s.number ? reasonLabel(e.reason, s.number) : "—"}
-                          {p?.result_override && <span className="block text-xs text-gold-400">overridden</span>}
+                        <td className={td}>
+                          {ps.length === 0 &&
+                            (e.eliminatedSlate === s.number ? (
+                              <span className="text-dead">{reasonLabel(e.reason, s.number)}</span>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            ))}
+                          {ps.map((p, i) => {
+                            const r = results[i] ?? "pending";
+                            return (
+                              <form key={p.id} action={adminSetResultOverride} className="mb-1 flex items-center gap-1">
+                                <input type="hidden" name="pickId" value={p.id} />
+                                <span
+                                  className={`w-14 text-xs ${r === "win" ? "text-alive" : r === "loss" ? "text-dead" : "text-muted"}`}
+                                >
+                                  {r}
+                                  {p.result_override && "*"}
+                                </span>
+                                <select name="override" defaultValue={p.result_override ?? ""} className={input}>
+                                  <option value="">Auto (score)</option>
+                                  <option value="win">Force win</option>
+                                  <option value="loss">Force loss</option>
+                                </select>
+                                <button type="submit" className={btnGhost}>
+                                  Set
+                                </button>
+                              </form>
+                            );
+                          })}
                         </td>
                         <td className={td}>
                           <form action={adminSetEliminatorPick} className="flex flex-wrap items-center gap-1">
                             <input type="hidden" name="entryId" value={e.entryId} />
                             <input type="hidden" name="slateId" value={s.id} />
-                            <select
-                              name="choice"
-                              defaultValue={p ? `${p.bowl_game_id}:${p.team_id}` : ""}
-                              className={input}
-                            >
-                              <option value="">Team…</option>
-                              {options.map((o) => (
-                                <option key={`${o.game.id}:${o.team.id}`} value={`${o.game.id}:${o.team.id}`}>
-                                  {o.team.name} ({o.game.bowlName})
-                                </option>
-                              ))}
-                            </select>
+                            {Array.from({ length: s.picksRequired }, (_, i) => {
+                              const p = ps[i];
+                              return (
+                                <select
+                                  key={i}
+                                  name="choice"
+                                  defaultValue={p ? `${p.bowl_game_id}:${p.team_id}` : ""}
+                                  className={input}
+                                >
+                                  <option value="">Team…</option>
+                                  {options.map((o) => (
+                                    <option key={`${o.game.id}:${o.team.id}`} value={`${o.game.id}:${o.team.id}`}>
+                                      {o.team.name} ({o.game.bowlName})
+                                    </option>
+                                  ))}
+                                </select>
+                              );
+                            })}
                             <button type="submit" className={btnGhost}>
                               Save
                             </button>
                           </form>
-                          {p && (
-                            <form action={adminClearEliminatorPick} className="mt-1">
-                              <input type="hidden" name="pickId" value={p.id as string} />
+                          {ps.length > 0 && (
+                            <form action={adminClearEliminatorPicks} className="mt-1">
+                              <input type="hidden" name="entryId" value={e.entryId} />
+                              <input type="hidden" name="slateId" value={s.id} />
                               <button type="submit" className={btnDanger}>
-                                Clear pick
-                              </button>
-                            </form>
-                          )}
-                        </td>
-                        <td className={td}>
-                          {p && (
-                            <form action={adminSetResultOverride} className="flex items-center gap-1">
-                              <input type="hidden" name="pickId" value={p.id as string} />
-                              <select name="override" defaultValue={(p.result_override as string | null) ?? ""} className={input}>
-                                <option value="">Auto (score)</option>
-                                <option value="win">Win</option>
-                                <option value="loss">Loss</option>
-                              </select>
-                              <button type="submit" className={btnGhost}>
-                                Set
+                                Clear picks
                               </button>
                             </form>
                           )}
