@@ -18,7 +18,6 @@ import {
   loadBoard,
   loadElimSettings,
   loadSlates,
-  loadTiebreakerGame,
   teamIndex,
   toElimGame,
 } from "@/lib/survivorEliminatorData";
@@ -26,7 +25,6 @@ import {
   addSlate,
   addSlateGame,
   adminClearEliminatorPicks,
-  adminSetTiebreaker,
   adminSetEliminatorPick,
   adminSetResultOverride,
   createDefaultSlates,
@@ -87,8 +85,7 @@ export default async function AdminSurvivorEliminatorPage({
 
   const now = Date.now();
   const teams = teamIndex(slates);
-  const tbGame = await loadTiebreakerGame(supabase, settings.tiebreakerGameId);
-  const outcome = computeOutcome(slates, board, tbGame);
+  const outcome = computeOutcome(slates, board);
   const figures = elimPot(stats?.total_entries ?? 0, board.length, settings.guaranteedAmount);
   type PickRow = {
     id: string;
@@ -190,30 +187,13 @@ export default async function AdminSurvivorEliminatorPage({
             <input type="checkbox" name="noReuse" defaultChecked={settings.noTeamReuse} className="accent-gold-500" />
             Each team can only be used once
           </label>
-          <label className="flex flex-col gap-1 text-sm text-ink">
-            Tiebreaker game (total points)
-            <select name="tiebreakerGameId" defaultValue={settings.tiebreakerGameId ?? ""} className={`${input} max-w-xs`}>
-              <option value="">None (finalists split)</option>
-              {allGames.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {gameLabel(g)}
-                </option>
-              ))}
-            </select>
-          </label>
           <button type="submit" className={btn}>
             Save
           </button>
         </div>
         <p className="mt-2 text-xs text-muted">
           The prize shown to players is the pot minus the guaranteed payout for every Eliminator entry.
-          {tbGame && (
-            <>
-              {" "}
-              Tiebreaker: {tbGame.label}
-              {tbGame.final ? ` — final total ${tbGame.total}` : ""}. Guesses lock with the first slate.
-            </>
-          )}
+          Everyone alive after the last slate splits it — there is no tiebreaker.
         </p>
       </form>
 
@@ -236,7 +216,6 @@ export default async function AdminSurvivorEliminatorPage({
                   <th className={th}>Entry</th>
                   <th className={th}>Owner</th>
                   <th className={th}>Status</th>
-                  <th className={th}>Tiebreaker</th>
                   <th className={th}>Manual elimination</th>
                   <th className={th}></th>
                 </tr>
@@ -256,23 +235,6 @@ export default async function AdminSurvivorEliminatorPage({
                         </td>
                         <td className={`${td} ${st === "eliminated" ? "text-dead" : st === "winner" ? "text-gold-400" : "text-alive"}`}>
                           {st === "eliminated" ? reasonLabel(b?.reason ?? null, b?.eliminatedSlate ?? null) : st === "winner" ? "Winner" : "Alive"}
-                        </td>
-                        <td className={td}>
-                          <form action={adminSetTiebreaker} className="flex items-center gap-1">
-                            <input type="hidden" name="entryId" value={p.entryId} />
-                            <input
-                              type="number"
-                              name="tiebreaker"
-                              min={0}
-                              max={250}
-                              defaultValue={b?.tiebreaker ?? ""}
-                              placeholder="—"
-                              className={`${input} w-20`}
-                            />
-                            <button type="submit" className={btnGhost}>
-                              Set
-                            </button>
-                          </form>
                         </td>
                         <td className={td}>
                           <form action={setParticipantElimination} className="flex flex-wrap items-center gap-1">

@@ -29,9 +29,13 @@ export default async function BowlRulesPage() {
           {deadline && (
             <li>
               Deadline to enter: <b>{formatKickoff(deadline)}</b>
-              {first ? <> — kickoff of the {first.bowlName}</> : null}.
+              {first && !settings.entryDeadlineOverride ? <> — kickoff of the {first.bowlName}</> : null}.
             </li>
           )}
+          <li>
+            You can still enter after bowl games have started, up until the deadline. Games that have already kicked
+            off can&apos;t be picked and count as a loss (0 points) for late entries.
+          </li>
           <li>You need a CFBPools.com account to enter. Every open game, plus the tiebreaker, must be picked to submit.</li>
         </Section>
 
@@ -46,7 +50,7 @@ export default async function BowlRulesPage() {
           <li>Each pick locks at that game&apos;s kickoff. Until then you can change it as often as you like.</li>
           <li>
             After each round of the Playoff, the site opens picks for the next round. Log back in and make those picks —
-            every entrant gets an email when a new round is ready. A game you don&apos;t pick scores 0.
+            every entrant gets an email when a new round is ready. A game you don&apos;t pick counts as a loss (0 points).
           </li>
           {settings.cfpLinesNote && <li>{settings.cfpLinesNote}</li>}
         </Section>

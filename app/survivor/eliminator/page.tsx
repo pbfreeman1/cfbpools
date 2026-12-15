@@ -19,15 +19,8 @@ import {
   type ElimOutcome,
   type ElimSlate,
   type ElimTeam,
-  type TiebreakerGame,
 } from "@/lib/survivorEliminator";
-import {
-  loadBoard,
-  loadElimSettings,
-  loadSlates,
-  loadTiebreakerGame,
-  teamIndex,
-} from "@/lib/survivorEliminatorData";
+import { loadBoard, loadElimSettings, loadSlates, teamIndex } from "@/lib/survivorEliminatorData";
 
 export const dynamic = "force-dynamic";
 
@@ -64,22 +57,19 @@ export default async function SurvivorEliminatorPage({
   if (!user) redirect("/login");
 
   const settings = await loadElimSettings(supabase);
-  const [slates, board, tbGame, { data: stats }] = await Promise.all([
+  const [slates, board, { data: stats }] = await Promise.all([
     loadSlates(supabase, settings.season),
     loadBoard(supabase, settings.season),
-    loadTiebreakerGame(supabase, settings.tiebreakerGameId),
     supabase.from("survivor_pool_stats").select("total_entries").single(),
   ]);
 
   const now = Date.now();
   const teams = teamIndex(slates);
-  const outcome = computeOutcome(slates, board, tbGame);
+  const outcome = computeOutcome(slates, board);
   const figures = elimPot(stats?.total_entries ?? 0, board.length, settings.guaranteedAmount);
   const aliveCount = board.filter((e) => e.eliminatedSlate === null).length;
   const mine = board.filter((e) => e.isOwn);
-  const firstSlate = slates[0];
-  const tbOpen = !!tbGame && !!firstSlate && !slateLocked(firstSlate, now);
-  const rules = eliminatorRules({ slates, noTeamReuse: settings.noTeamReuse, tiebreakerLabel: tbGame?.label ?? null });
+  const rules = eliminatorRules({ slates, noTeamReuse: settings.noTeamReuse });
 
   const card = "mb-6 rounded-lg border border-edge bg-surface p-4";
 
@@ -109,7 +99,7 @@ export default async function SurvivorEliminatorPage({
         <p className="mb-4 rounded-md bg-alive/10 px-3 py-2 text-sm text-alive">{params.saved}</p>
       )}
 
-      <OutcomeBanner outcome={outcome} board={board} prize={figures.prize} tbGame={tbGame} />
+      <OutcomeBanner outcome={outcome} board={board} prize={figures.prize} />
 
       {/* My entries: pick forms */}
       {mine.length === 0 ? (
@@ -128,8 +118,6 @@ export default async function SurvivorEliminatorPage({
             teams={teams}
             status={entryStatus(entry, outcome)}
             noTeamReuse={settings.noTeamReuse}
-            tbGame={tbOpen ? tbGame : null}
-            firstSlateId={firstSlate?.id ?? null}
             now={now}
           />
         ))
@@ -143,10 +131,10 @@ export default async function SurvivorEliminatorPage({
         {board.length === 0 ? (
           <p className="text-sm text-muted">The field hasn&apos;t been set yet.</p>
         ) : (
-          <StandingsGrid board={board} slates={slates} teams={teams} outcome={outcome} showTb={!!tbGame} />
+          <StandingsGrid board={board} slates={slates} teams={teams} outcome={outcome} />
         )}
         <p className="mt-3 text-xs text-muted">
-          Picks and tiebreaker guesses stay hidden until the slate locks. &ldquo;✓&rdquo; means picks are in.
+          Picks stay hidden until the slate locks. &ldquo;✓&rdquo; means picks are in.
         </p>
       </section>
 
@@ -211,30 +199,16 @@ function OutcomeBanner({
   outcome,
   board,
   prize,
-  tbGame,
 }: {
   outcome: ElimOutcome;
   board: BoardEntry[];
   prize: number;
-  tbGame: TiebreakerGame | null;
 }) {
   const names = (ids: Set<string>) =>
     board
       .filter((e) => ids.has(e.entryId))
       .map((e) => e.entryName)
       .join(", ");
-  if (outcome.awaitingTiebreaker) {
-    return (
-      <div className="mb-6 rounded-md border border-gold-500 bg-gold-500/10 px-4 py-3">
-        <p className="text-sm font-semibold text-gold-400">
-          {outcome.finalistIds.size} finalists — the tiebreaker decides it
-        </p>
-        <p className="mt-1 text-sm text-ink">
-          {names(outcome.finalistIds)}. Closest guess to the total points in {tbGame?.label} wins.
-        </p>
-      </div>
-    );
-  }
   if (!outcome.finished) return null;
   const n = outcome.winnerIds.size;
   return (
@@ -245,9 +219,6 @@ function OutcomeBanner({
       <p className="mt-1 text-sm text-ink">
         {n === 1 ? "Winner" : `${n} winners split the prize`}: {names(outcome.winnerIds)}
         {n > 0 && prize > 0 && <> &middot; {usd(prize / n, true)}{n > 1 ? " each" : ""}</>}
-        {outcome.finalistIds.size > n && tbGame?.total !== null && tbGame && (
-          <> &middot; tiebreaker total: {tbGame.total}</>
-        )}
       </p>
     </div>
   );
@@ -259,8 +230,6 @@ function MyEntryCard({
   teams,
   status,
   noTeamReuse,
-  tbGame,
-  firstSlateId,
   now,
 }: {
   entry: BoardEntry;
@@ -268,8 +237,6 @@ function MyEntryCard({
   teams: Map<string, ElimTeam>;
   status: "alive" | "eliminated" | "winner";
   noTeamReuse: boolean;
-  tbGame: TiebreakerGame | null; // only when the tiebreaker is still editable
-  firstSlateId: string | null;
   now: number;
 }) {
   const badge = status === "winner" ? "text-gold-400" : status === "alive" ? "text-alive" : "text-dead";
@@ -306,11 +273,6 @@ function MyEntryCard({
             </div>
           );
         })}
-        {entry.tiebreaker !== null && (
-          <div className="rounded-md border border-edge px-2 py-1 text-xs text-muted">
-            TB <span className="text-ink">{entry.tiebreaker}</span>
-          </div>
-        )}
       </div>
 
       {status === "alive" && pickable.length === 0 && (
@@ -332,7 +294,6 @@ function MyEntryCard({
           );
           const lock = slateLockTime(s);
           const multi = s.picksRequired > 1;
-          const askTb = !!tbGame && s.id === firstSlateId;
           return (
             <form key={s.id} action={saveEliminatorPick} className="mb-4 last:mb-0">
               <input type="hidden" name="entryId" value={entry.entryId} />
@@ -370,21 +331,6 @@ function MyEntryCard({
                   );
                 })}
               </fieldset>
-              {askTb && tbGame && (
-                <label className="mb-3 flex flex-col gap-1 text-sm text-ink">
-                  Tiebreaker: total points in {tbGame.label}
-                  <input
-                    type="number"
-                    name="tiebreaker"
-                    min={0}
-                    max={250}
-                    step={1}
-                    required
-                    defaultValue={entry.tiebreaker ?? ""}
-                    className="w-32 rounded-md border border-edge bg-app px-3 py-2 text-sm text-ink"
-                  />
-                </label>
-              )}
               <button
                 type="submit"
                 className="rounded-md bg-gold-500 px-4 py-2 text-sm font-semibold text-app transition hover:bg-gold-600"
@@ -408,20 +354,18 @@ function StandingsGrid({
   slates,
   teams,
   outcome,
-  showTb,
 }: {
   board: BoardEntry[];
   slates: ElimSlate[];
   teams: Map<string, ElimTeam>;
   outcome: ElimOutcome;
-  showTb: boolean;
 }) {
   const order = (e: BoardEntry) =>
     outcome.winnerIds.has(e.entryId) ? 0 : e.eliminatedSlate === null ? 1 : 2 + (100 - e.eliminatedSlate);
   const rows = [...board].sort((a, b) => order(a) - order(b) || a.entryName.localeCompare(b.entryName));
-  const cols = `minmax(0,1fr) ${slates.map((s) => (s.picksRequired > 1 ? "minmax(80px,140px)" : "minmax(56px,96px)")).join(" ")}${
-    showTb ? " 40px" : ""
-  }`;
+  const cols = `minmax(0,1fr) ${slates
+    .map((s) => (s.picksRequired > 1 ? "minmax(80px,140px)" : "minmax(56px,96px)"))
+    .join(" ")}`;
 
   return (
     <div className="text-sm">
@@ -435,7 +379,6 @@ function StandingsGrid({
             S{s.number}
           </span>
         ))}
-        {showTb && <span className="text-center">TB</span>}
       </div>
       {rows.map((e) => {
         const st = entryStatus(e, outcome);
@@ -488,11 +431,6 @@ function StandingsGrid({
                 </span>
               );
             })}
-            {showTb && (
-              <span className="text-center text-xs text-muted">
-                {e.tiebreaker ?? (e.hasTiebreaker ? "✓" : "—")}
-              </span>
-            )}
           </div>
         );
       })}
