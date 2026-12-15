@@ -11,7 +11,6 @@ import type {
   ElimResult,
   ElimSlate,
   ElimTeam,
-  TiebreakerGame,
 } from "@/lib/survivorEliminator";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -109,8 +108,6 @@ type BoardRow = {
   is_own: boolean;
   eliminated_slate: number | null;
   elim_reason: ElimReason | null;
-  tiebreaker_points: number | null;
-  has_tiebreaker: boolean;
   slate_id: string;
   slate_number: number;
   picks_required: number;
@@ -121,9 +118,9 @@ type BoardRow = {
   results: ElimResult[] | null;
 };
 
-// One BoardEntry per participant, cells keyed by slate number. Picks and
-// tiebreakers are hidden by the RPC until locked (owners and admins always
-// see theirs).
+// One BoardEntry per participant, cells keyed by slate number. Picks are
+// hidden by the RPC until the slate locks (owners and admins always see
+// theirs). The RPC's tiebreaker columns are unused — there is no tiebreaker.
 export async function loadBoard(supabase: Client, season: number): Promise<BoardEntry[]> {
   const { data } = await supabase.rpc("get_survivor_elim_board", { p_season: season });
   const byEntry = new Map<string, BoardEntry>();
@@ -137,8 +134,6 @@ export async function loadBoard(supabase: Client, season: number): Promise<Board
         isOwn: r.is_own,
         eliminatedSlate: r.eliminated_slate,
         reason: r.elim_reason,
-        tiebreaker: r.tiebreaker_points,
-        hasTiebreaker: r.has_tiebreaker,
         cells: new Map(),
       };
       byEntry.set(r.entry_id, e);
@@ -161,31 +156,12 @@ export async function loadBoard(supabase: Client, season: number): Promise<Board
 export async function loadElimSettings(supabase: Client) {
   const { data } = await supabase
     .from("app_settings")
-    .select(
-      "current_season, survivor_elim_guaranteed_amount, survivor_elim_no_team_reuse, survivor_elim_tiebreaker_game_id"
-    )
+    .select("current_season, survivor_elim_guaranteed_amount, survivor_elim_no_team_reuse")
     .single();
   return {
     season: (data?.current_season as number | undefined) ?? new Date().getFullYear(),
     guaranteedAmount: (data?.survivor_elim_guaranteed_amount as number | undefined) ?? 0,
     noTeamReuse: !!data?.survivor_elim_no_team_reuse,
-    tiebreakerGameId: (data?.survivor_elim_tiebreaker_game_id as string | null | undefined) ?? null,
-  };
-}
-
-// The tiebreaker game as "LSU vs. Iowa State (Liberty Bowl)" plus its final
-// total once known.
-export async function loadTiebreakerGame(supabase: Client, gameId: string | null): Promise<TiebreakerGame | null> {
-  if (!gameId) return null;
-  const { data } = await supabase.from("bowl_games").select(ELIM_GAME_SELECT).eq("id", gameId).maybeSingle();
-  if (!data) return null;
-  const g = toElimGame(data as unknown as GameRow);
-  const final = g.status === "final" && g.homeScore !== null && g.awayScore !== null;
-  return {
-    id: g.id,
-    label: `${g.home?.name ?? "TBD"} vs. ${g.away?.name ?? "TBD"} (${g.bowlName})`,
-    final,
-    total: final ? (g.homeScore as number) + (g.awayScore as number) : null,
   };
 }
 
