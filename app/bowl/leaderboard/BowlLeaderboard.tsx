@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getBowlEntryPicks, getBowlLeaderboard } from "@/app/actions/bowl";
 import {
@@ -179,35 +180,48 @@ function LeaderRow({
 
 function EntryPicks({ row, games }: { row: BowlLeaderboardRow; games: BowlGame[] }) {
   const [picks, setPicks] = useState<Record<string, string> | null>(null);
+  // When the picks were fetched — a game that kicked off after this has no
+  // pick in the map yet, so it stays in the locked list until the next fetch.
+  const [fetchedAt, setFetchedAt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [showAll, setShowAll] = useState(false);
+  const [showUpcoming, setShowUpcoming] = useState(false);
 
+  // Refetch on every leaderboard poll (row identity changes) so games that
+  // kick off while the row is open move into the started list.
   useEffect(() => {
     let cancelled = false;
-    setFailed(false);
+    const requestedAt = Date.now();
     getBowlEntryPicks(row.entryId)
       .then((r) => {
         if (cancelled) return;
-        if (r === null) setFailed(true);
-        else setPicks(r);
+        if (r === null) setFailed((f) => f || picks === null);
+        else {
+          setPicks(r);
+          setFetchedAt(requestedAt);
+          setFailed(false);
+        }
       })
-      .catch(() => !cancelled && setFailed(true));
+      .catch(() => !cancelled && setFailed((f) => f || picks === null));
     return () => {
       cancelled = true;
     };
-  }, [row.entryId, attempt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row, attempt]);
 
-  const now = Date.now();
-  const visibleGames = games.filter((g) => picks?.[g.id]);
-  const hiddenCount = row.isOwn
-    ? 0
-    : games.filter((g) => !isLocked(g, now) && g.home && g.away).length;
-  // Most recent first: live + just-finished games are what people check.
-  const ordered = [...visibleGames].sort((a, b) =>
-    row.isOwn ? a.kickoffTime.localeCompare(b.kickoffTime) : b.kickoffTime.localeCompare(a.kickoffTime)
-  );
-  const shown = showAll ? ordered : ordered.slice(0, 12);
+  const withMatchup = games.filter((g) => g.home && g.away);
+  // Started: kicked off before our last fetch (so the pick, if any, is in the map).
+  // Most recent kickoff first — live + just-finished games are what people check.
+  const started = withMatchup
+    .filter((g) => fetchedAt > 0 && isLocked(g, fetchedAt))
+    .sort((a, b) => b.kickoffTime.localeCompare(a.kickoffTime));
+  // Everything else is locked/hidden on the leaderboard — even for your own
+  // entry — soonest kickoff first. Picks are never rendered for these.
+  const upcoming = withMatchup
+    .filter((g) => !(fetchedAt > 0 && isLocked(g, fetchedAt)))
+    .sort((a, b) => a.kickoffTime.localeCompare(b.kickoffTime));
+  const shown = showAll ? started : started.slice(0, 12);
 
   return (
     <div className="border-t border-edge px-3 pb-3 pt-2">
@@ -225,15 +239,13 @@ function EntryPicks({ row, games }: { row: BowlLeaderboardRow; games: BowlGame[]
         </p>
       ) : picks === null ? (
         <p className="text-xs text-muted">Loading picks…</p>
-      ) : ordered.length === 0 ? (
-        <p className="text-xs text-muted">
-          {row.isOwn ? "No picks yet." : "Picks show up here as each game kicks off."}
-        </p>
+      ) : started.length === 0 ? (
+        <p className="text-xs text-muted">No games have kicked off yet — picks show up here as each game starts.</p>
       ) : (
         <ul className="flex flex-col gap-1">
           {shown.map((g) => {
             const teamId = picks[g.id];
-            const team = g.home?.id === teamId ? g.home : g.away;
+            const team = teamId ? (g.home?.id === teamId ? g.home : g.away) : null;
             const outcome = pickOutcome(g, teamId);
             const scored = g.homeScore !== null && g.awayScore !== null && g.status !== "scheduled";
             return (
@@ -246,13 +258,17 @@ function EntryPicks({ row, games }: { row: BowlLeaderboardRow; games: BowlGame[]
                       ? ` · ${g.away.name} ${g.awayScore}–${g.homeScore} ${g.home.name}`
                       : ""}
                   </p>
-                  <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-ink">
-                    <TeamLogo team={team ?? null} size={16} />
-                    {team?.name ?? "—"}
-                    {g.isAts && teamId ? (
-                      <span className="font-data text-gold-300">{spreadFor(g, teamId)}</span>
-                    ) : null}
-                  </p>
+                  {team ? (
+                    <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-ink">
+                      <TeamLogo team={team} size={16} />
+                      {team.name}
+                      {g.isAts && teamId ? (
+                        <span className="font-data text-gold-300">{spreadFor(g, teamId)}</span>
+                      ) : null}
+                    </p>
+                  ) : (
+                    <p className="text-xs italic text-muted">No pick</p>
+                  )}
                 </div>
                 <OutcomeChip outcome={outcome} points={g.points} />
               </li>
@@ -260,18 +276,57 @@ function EntryPicks({ row, games }: { row: BowlLeaderboardRow; games: BowlGame[]
           })}
         </ul>
       )}
-      {ordered.length > 12 && (
+      {started.length > 12 && (
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
           className="mt-2 text-xs font-semibold text-bowl-300 hover:underline"
         >
-          {showAll ? "Show fewer" : `Show all ${ordered.length} picks`}
+          {showAll ? "Show fewer" : `Show all ${started.length} started games`}
         </button>
       )}
-      {hiddenCount > 0 && (
+      {picks !== null && !failed && upcoming.length > 0 && (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => setShowUpcoming((v) => !v)}
+            aria-expanded={showUpcoming}
+            className="flex w-full items-center justify-between rounded-md border border-dashed border-edge px-2 py-1.5 text-left text-[11px] text-muted"
+          >
+            <span>
+              🔒 {upcoming.length} upcoming game{upcoming.length === 1 ? "" : "s"} — picks hidden until kickoff
+            </span>
+            <span>{showUpcoming ? "▲" : "▼"}</span>
+          </button>
+          {showUpcoming && (
+            <ul className="mt-1 flex flex-col gap-1">
+              {upcoming.map((g) => (
+                <li key={g.id} className="flex items-center gap-2 rounded-md bg-app/60 px-2 py-1.5 opacity-80">
+                  <BowlLogo game={g} size={22} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11px] text-muted">
+                      {g.bowlName} · {formatMonthDay(g.kickoffTime)} {formatTimeOnly(g.kickoffTime)}
+                    </p>
+                    <p className="truncate text-xs text-muted">
+                      {g.away?.name} @ {g.home?.name}
+                    </p>
+                  </div>
+                  <span className="inline-flex flex-shrink-0 items-center rounded bg-edge px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
+                    🔒 Locked
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {row.isOwn && (
         <p className="mt-2 text-[11px] text-muted">
-          🔒 {hiddenCount} pick{hiddenCount === 1 ? "" : "s"} hidden until kickoff
+          Your upcoming picks are on{" "}
+          <Link href={`/bowl/entries/${row.entryId}`} className="text-bowl-300 hover:underline">
+            your entry page
+          </Link>
+          .
         </p>
       )}
     </div>
