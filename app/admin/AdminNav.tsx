@@ -13,6 +13,7 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string }[] }[] 
       { href: "/admin/survivor/bonus", label: "Bonus Weeks" },
       { href: "/admin/survivor/missing-picks", label: "Missing Picks" },
       { href: "/admin/survivor/tiebreaker", label: "Tiebreaker Vote" },
+      { href: "/admin/survivor/eliminator", label: "Bowl Eliminator" },
     ],
   },
   {
