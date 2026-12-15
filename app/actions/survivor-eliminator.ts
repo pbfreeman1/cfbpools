@@ -33,25 +33,6 @@ function parseChoices(values: FormDataEntryValue[]): { game_id: string; team_id:
   return out;
 }
 
-// Upsert an entry's tiebreaker guess (validate_survivor_elim_tiebreaker()
-// locks it with the first slate; admins bypass).
-async function saveTiebreaker(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  entryId: string,
-  userId: string,
-  raw: string,
-  path: string
-) {
-  const points = Number(raw);
-  if (!Number.isInteger(points) || points < 0 || points > 250) {
-    fail(path, "Tiebreaker must be a whole number of total points (0–250)");
-  }
-  const { error } = await supabase
-    .from("survivor_elim_tiebreakers")
-    .upsert({ entry_id: entryId, user_id: userId, total_points: points }, { onConflict: "entry_id" });
-  if (error) fail(path, error.message);
-}
-
 // ------------------------------------------------------------------ player
 
 // Open slate, alive entry, slate lock, pick count, SEC team in a slate game,
@@ -69,13 +50,9 @@ export async function saveEliminatorPick(formData: FormData) {
   const slateId = String(formData.get("slateId") || "");
   const required = Number(formData.get("required") || 1);
   const choices = parseChoices(formData.getAll("choice"));
-  const tiebreaker = formData.get("tiebreaker");
   if (!entryId || !slateId) fail(PLAYER_PATH, "Missing entry or slate");
   if (choices.length !== required) {
     fail(PLAYER_PATH, required === 1 ? "Choose a team first" : `Choose exactly ${required} teams`);
-  }
-  if (tiebreaker !== null && String(tiebreaker).trim() === "") {
-    fail(PLAYER_PATH, "Enter your tiebreaker guess (total points)");
   }
 
   const { error } = await supabase.rpc("save_survivor_elim_picks", {
@@ -84,7 +61,6 @@ export async function saveEliminatorPick(formData: FormData) {
     p_choices: choices,
   });
   if (error) fail(PLAYER_PATH, error.message);
-  if (tiebreaker !== null) await saveTiebreaker(supabase, entryId, user.id, String(tiebreaker), PLAYER_PATH);
 
   done(PLAYER_PATH, "Saved. You can change it until the slate's first game kicks off.");
 }
@@ -100,7 +76,6 @@ export async function updateEliminatorSettings(formData: FormData) {
     .update({
       survivor_elim_guaranteed_amount: Math.round(amount),
       survivor_elim_no_team_reuse: formData.get("noReuse") === "on",
-      survivor_elim_tiebreaker_game_id: String(formData.get("tiebreakerGameId") || "") || null,
     })
     .eq("id", true);
   if (error) fail(ADMIN_PATH, error.message);
@@ -220,8 +195,6 @@ export async function createDefaultSlates(formData: FormData) {
 
   const idByNumber = new Map((created ?? []).map((s) => [s.slate_number as number, s.id as string]));
   const links: { slate_id: string; bowl_game_id: string }[] = [];
-  const lastSlate = DEFAULT_SLATES[DEFAULT_SLATES.length - 1].number;
-  let tiebreaker: { id: string; kickoff: string } | null = null;
   for (const g of (games ?? []) as unknown as {
     id: string;
     kickoff_time: string;
@@ -233,24 +206,10 @@ export async function createDefaultSlates(formData: FormData) {
     const slate = DEFAULT_SLATES.find((s) => day >= s.from && day <= s.to);
     const slateId = slate && idByNumber.get(slate.number);
     if (slateId) links.push({ slate_id: slateId, bowl_game_id: g.id });
-    if (slate?.number === lastSlate && (!tiebreaker || g.kickoff_time > tiebreaker.kickoff)) {
-      tiebreaker = { id: g.id, kickoff: g.kickoff_time };
-    }
   }
   if (links.length) {
     const { error: linkError } = await supabase.from("survivor_elim_slate_games").insert(links);
     if (linkError) fail(ADMIN_PATH, linkError.message);
-  }
-  // Tiebreaker = the last SEC game of the final slate, unless already set.
-  const { data: current } = await supabase
-    .from("app_settings")
-    .select("survivor_elim_tiebreaker_game_id")
-    .single();
-  if (tiebreaker && !current?.survivor_elim_tiebreaker_game_id) {
-    await supabase
-      .from("app_settings")
-      .update({ survivor_elim_tiebreaker_game_id: tiebreaker.id })
-      .eq("id", true);
   }
   done(ADMIN_PATH, `Created ${DEFAULT_SLATES.length} slates with ${links.length} games`);
 }
@@ -400,31 +359,6 @@ export async function adminClearEliminatorPicks(formData: FormData) {
     ""
   );
   done(ADMIN_PATH, "Picks cleared");
-}
-
-export async function adminSetTiebreaker(formData: FormData) {
-  const { supabase, user } = await requireAdmin();
-  const entryId = String(formData.get("entryId") || "");
-  const raw = String(formData.get("tiebreaker") || "").trim();
-  const { data: entry } = await supabase.from("survivor_entries").select("user_id").eq("id", entryId).single();
-  if (!entry) fail(ADMIN_PATH, "Entry not found");
-  const { data: before } = await supabase
-    .from("survivor_elim_tiebreakers")
-    .select("total_points")
-    .eq("entry_id", entryId)
-    .maybeSingle();
-  await saveTiebreaker(supabase, entryId, entry.user_id, raw, ADMIN_PATH);
-  await logAdminAction(
-    supabase,
-    user.id,
-    "elim_admin_set_tiebreaker",
-    "survivor_elim_participants",
-    entryId,
-    before ?? {},
-    { total_points: Number(raw) },
-    ""
-  );
-  done(ADMIN_PATH, "Tiebreaker saved");
 }
 
 export async function adminSetResultOverride(formData: FormData) {
