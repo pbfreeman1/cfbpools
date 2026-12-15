@@ -123,8 +123,10 @@ export function coverTeamId(game: BowlGame): string | null {
 }
 
 export function pickOutcome(game: BowlGame, teamId: string | null | undefined): PickOutcome {
-  if (!teamId) return null;
   const hasScore = game.homeScore !== null && game.awayScore !== null;
+  // A game with no pick (e.g. it kicked off before a late entry was made)
+  // counts as a loss once it's final — same rule as bowl_entry_scores().
+  if (!teamId) return game.status === "final" && hasScore ? "incorrect" : null;
   if (game.status === "final" && hasScore) {
     const cover = coverTeamId(game);
     if (cover === null) return game.isAts ? "push" : "incorrect";
