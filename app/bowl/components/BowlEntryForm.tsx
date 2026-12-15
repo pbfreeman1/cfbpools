@@ -351,8 +351,9 @@ export default function BowlEntryForm(props: BowlEntryFormProps) {
       )}
       {mode === "new" && deadline && (
         <p className="mb-4 text-xs text-muted">
-          Entries close <span className="font-semibold text-ink">{formatDeadline(deadline)}</span> at the first
-          kickoff. Every open game must be picked to submit.
+          Entries close <span className="font-semibold text-ink">{formatDeadline(deadline)}</span>. Games that have
+          already kicked off can&apos;t be picked and count as a loss. Every remaining open game must be picked to
+          submit.
         </p>
       )}
 
@@ -504,7 +505,7 @@ function PickCard({
   let note: string;
   if (tbd) note = "Matchup TBD — picks open once the teams are set";
   else if (!game.picksOpen && !locked) note = "Picks for this round open after the previous round";
-  else if (locked) note = selected ? "Locked" : "Locked — no pick made";
+  else if (locked) note = selected ? "Locked" : "Kicked off — no pick (counts as a loss)";
   else if (game.isAts) note = "Pick against the spread";
   else {
     const fav = favoriteLine(game);
