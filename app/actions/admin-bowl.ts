@@ -524,3 +524,28 @@ export async function sendBowlNotice(fd: FormData) {
   if (result.failed > 0) back("/admin/bowl", "error", `Sent ${result.sent}, failed ${result.failed}: ${result.error ?? ""}`);
   back("/admin/bowl", "saved", `Sent to ${result.sent} entrant${result.sent === 1 ? "" : "s"}${result.skipped ? ` (${result.skipped} unsubscribed, skipped)` : ""}`);
 }
+
+// ---------------------------------------------------------------------------
+// Exclusion-list picks board (/admin/bowl/exclusions) — set one pick on any
+// entry at any time. Goes through save_bowl_picks as the signed-in admin, so
+// validate_bowl_pick still checks the team is in the game but skips the
+// picks_open / kickoff lock (is_admin() bypass). bowl_picks_log records it.
+// ---------------------------------------------------------------------------
+export async function adminSetBowlPick(input: {
+  entryId: string;
+  gameId: string;
+  teamId: string;
+}): Promise<{ ok: true; changed: number } | { ok: false; error: string }> {
+  const { supabase } = await requireAdmin();
+  const { data, error } = await supabase.rpc("save_bowl_picks", {
+    p_entry_id: input.entryId,
+    p_picks: [{ game_id: input.gameId, team_id: input.teamId }],
+    p_tiebreaker: null,
+    p_entry_name: null,
+  });
+  if (error) return { ok: false, error: error.message ?? "Couldn't save that pick." };
+  revalidateBowl();
+  revalidatePath(EXCL);
+  revalidatePath(`/admin/bowl/entries/${input.entryId}`);
+  return { ok: true, changed: (data as number) ?? 0 };
+}
