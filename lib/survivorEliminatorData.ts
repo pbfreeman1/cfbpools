@@ -62,8 +62,12 @@ export function toElimGame(g: GameRow): ElimGame {
     awayScore: g.away_score,
     home: toTeam(g.home_team),
     away: toTeam(g.away_team),
+    placeholderLabel: null,
+    placeholderTeams: [],
   };
 }
+
+const TEAM_SELECT = "id, school_name, short_name, logo_url, primary_color, conference";
 
 export async function loadSlates(supabase: Client, season: number): Promise<ElimSlate[]> {
   const { data: slateRows } = await supabase
@@ -76,17 +80,43 @@ export async function loadSlates(supabase: Client, season: number): Promise<Elim
 
   const { data: linkRows } = await supabase
     .from("survivor_elim_slate_games")
-    .select(`slate_id, game:bowl_games!survivor_elim_slate_games_bowl_game_id_fkey(${ELIM_GAME_SELECT})`)
+    .select(
+      `slate_id, placeholder_label, placeholder_team_ids,
+       game:bowl_games!survivor_elim_slate_games_bowl_game_id_fkey(${ELIM_GAME_SELECT})`
+    )
     .in(
       "slate_id",
       slates.map((s) => s.id)
     );
+  const links = (linkRows ?? []) as unknown as {
+    slate_id: string;
+    placeholder_label: string | null;
+    placeholder_team_ids: string[] | null;
+    game: GameRow | null;
+  }[];
+
+  // Logos for placeholder teams (e.g. Georgia before its QF opponent is set).
+  const placeholderIds = [...new Set(links.flatMap((l) => l.placeholder_team_ids ?? []))];
+  const placeholderTeams = new Map<string, ElimTeam>();
+  if (placeholderIds.length) {
+    const { data: teamRows } = await supabase.from("master_teams").select(TEAM_SELECT).in("id", placeholderIds);
+    for (const t of (teamRows ?? []) as TeamRow[]) {
+      const team = toTeam(t);
+      if (team) placeholderTeams.set(team.id, team);
+    }
+  }
 
   const gamesBySlate = new Map<string, ElimGame[]>();
-  for (const row of (linkRows ?? []) as unknown as { slate_id: string; game: GameRow | null }[]) {
+  for (const row of links) {
     if (!row.game) continue;
     const list = gamesBySlate.get(row.slate_id) ?? [];
-    list.push(toElimGame(row.game));
+    list.push({
+      ...toElimGame(row.game),
+      placeholderLabel: row.placeholder_label,
+      placeholderTeams: (row.placeholder_team_ids ?? [])
+        .map((id) => placeholderTeams.get(id))
+        .filter((t): t is ElimTeam => !!t),
+    });
     gamesBySlate.set(row.slate_id, list);
   }
 
@@ -118,11 +148,19 @@ type BoardRow = {
   results: ElimResult[] | null;
 };
 
-// One BoardEntry per participant, cells keyed by slate number. Picks are
-// hidden by the RPC until the slate locks (owners and admins always see
-// theirs). The RPC's tiebreaker columns are unused — there is no tiebreaker.
-export async function loadBoard(supabase: Client, season: number): Promise<BoardEntry[]> {
-  const { data } = await supabase.rpc("get_survivor_elim_board", { p_season: season });
+// One BoardEntry per participant, cells keyed by slate number. The RPC hides
+// other entries' picks until the slate's first kickoff — for admins too,
+// unless `reveal` is set (admin page only; ignored for non-admins). You
+// always see your own. The RPC's tiebreaker columns are unused.
+export async function loadBoard(
+  supabase: Client,
+  season: number,
+  opts: { reveal?: boolean } = {}
+): Promise<BoardEntry[]> {
+  const { data } = await supabase.rpc("get_survivor_elim_board", {
+    p_season: season,
+    p_reveal: !!opts.reveal,
+  });
   const byEntry = new Map<string, BoardEntry>();
   for (const r of (data ?? []) as BoardRow[]) {
     let e = byEntry.get(r.entry_id);
