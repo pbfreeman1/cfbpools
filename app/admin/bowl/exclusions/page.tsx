@@ -1,4 +1,7 @@
 import { requireAdmin } from "@/lib/adminAuth";
+import { fetchAll } from "@/lib/supabase/fetchAll";
+import { getBowlGames, getBowlSettings } from "@/lib/bowlData";
+import { pickOutcome } from "@/lib/bowl";
 import { formatShortDate } from "@/lib/formatDate";
 import {
   addBowlExclusion,
@@ -7,6 +10,15 @@ import {
   toggleBowlExclusion,
 } from "@/app/actions/admin-bowl";
 import { AdminBowlTabs, Card, Flash, btnCls, btnGhostCls, inputCls, labelCls } from "../AdminBowlBits";
+import ExclusionPicksBoard, { type BoardEntry } from "./ExclusionPicksBoard";
+
+type ExclEntryRow = {
+  id: string;
+  entry_name: string;
+  entrant_email: string | null;
+  rownum: number | null;
+  user: { email: string | null } | null;
+};
 
 export default async function AdminBowlExclusionsPage({
   searchParams,
@@ -15,13 +27,72 @@ export default async function AdminBowlExclusionsPage({
 }) {
   const sp = await searchParams;
   const { supabase } = await requireAdmin();
-  const [{ data: rownums }, { data: emails }] = await Promise.all([
+  const settings = await getBowlSettings(supabase);
+  const [{ data: rownums }, { data: emails }, games, allEntries] = await Promise.all([
     supabase.from("bowl_rownum_exclusions").select("rownum, active, note, created_at").order("rownum"),
     supabase.from("bowl_admin_emails").select("email, active, note, created_at").order("created_at", { ascending: false }),
+    getBowlGames(supabase, settings.season),
+    fetchAll<ExclEntryRow>((from, to) =>
+      supabase
+        .from("bowl_entries")
+        .select("id, entry_name, entrant_email, rownum, user:profiles!bowl_entries_user_id_fkey(email)")
+        .eq("season", settings.season)
+        .order("rownum")
+        .order("id")
+        .range(from, to)
+    ),
   ]);
 
+  // Entries on the (active) email exclusion list — matched on the entry's
+  // contact email or its linked account's email, case-insensitive.
+  const excludedEmails = new Set(
+    (emails ?? []).filter((r) => r.active).map((r) => (r.email as string).trim().toLowerCase())
+  );
+  const exclEntries = allEntries.filter((e) => {
+    const a = e.entrant_email?.trim().toLowerCase();
+    const b = e.user?.email?.trim().toLowerCase();
+    return (a && excludedEmails.has(a)) || (b && excludedEmails.has(b));
+  });
+  const exclIds = exclEntries.map((e) => e.id);
+  const pickRows =
+    exclIds.length === 0
+      ? []
+      : await fetchAll<{ entry_id: string; game_id: string; team_id: string }>((from, to) =>
+          supabase.from("bowl_picks").select("entry_id, game_id, team_id").in("entry_id", exclIds).order("id").range(from, to)
+        );
+  const picksByEntry = new Map<string, Record<string, string>>();
+  for (const p of pickRows) {
+    if (!picksByEntry.has(p.entry_id)) picksByEntry.set(p.entry_id, {});
+    picksByEntry.get(p.entry_id)![p.game_id] = p.team_id;
+  }
+  // Same math as bowl_entry_scores(): points = correct final picks; pending =
+  // picks currently covering in live games; an unpicked final game is a loss.
+  const boardEntries: BoardEntry[] = exclEntries
+    .map((e) => {
+      const picks = picksByEntry.get(e.id) ?? {};
+      let points = 0, pending = 0, correct = 0, incorrect = 0;
+      for (const g of games) {
+        const o = pickOutcome(g, picks[g.id]);
+        if (o === "correct") { points += g.points; correct++; }
+        else if (o === "incorrect") incorrect++;
+        else if (o === "leading") pending += g.points;
+      }
+      return {
+        id: e.id,
+        name: e.entry_name,
+        rownum: e.rownum,
+        email: e.user?.email ?? e.entrant_email,
+        points,
+        pending,
+        correct,
+        incorrect,
+        picks,
+      };
+    })
+    .sort((a, b) => b.points - a.points || b.pending - a.pending || a.name.localeCompare(b.name));
+
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-6xl">
       <h1 className="mb-1 font-display text-2xl font-bold uppercase tracking-wide text-bowl-300">Exclusions</h1>
       <p className="mb-4 text-sm text-muted">
         Same eCount rules as Pick&apos;em: an entry whose row number or email matches an active exclusion still shows
@@ -32,6 +103,11 @@ export default async function AdminBowlExclusionsPage({
       <AdminBowlTabs active="exclusions" />
       <Flash saved={sp.saved} error={sp.error} />
 
+      <Card title={`Excluded-email entries (${boardEntries.length})`}>
+        <ExclusionPicksBoard entries={boardEntries} games={games} />
+      </Card>
+
+      <div className="mx-auto max-w-3xl">
       <Section
         title="Row number exclusions"
         kind="rownum"
@@ -63,6 +139,7 @@ export default async function AdminBowlExclusionsPage({
           </form>
         }
       />
+      </div>
     </div>
   );
 }
