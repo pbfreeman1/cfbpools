@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { fetchBowlLeaderboard, getBowlGames, getBowlSettings } from "@/lib/bowlData";
+import { fetchBowlLeaderboard, searchBowlLeaderboardRows, getBowlGames, getBowlSettings } from "@/lib/bowlData";
 import { spreadFor, type BowlLeaderboardRow } from "@/lib/bowl";
 import {
   adminEmail,
@@ -101,6 +101,16 @@ export async function saveBowlEntry(input: {
 export async function getBowlLeaderboard(season: number): Promise<BowlLeaderboardRow[] | null> {
   const supabase = await createClient();
   return fetchBowlLeaderboard(supabase, season);
+}
+
+export async function searchBowlLeaderboard(
+  season: number,
+  query: string
+): Promise<BowlLeaderboardRow[] | null> {
+  const q = query.trim().slice(0, 60);
+  if (!q) return [];
+  const supabase = await createClient();
+  return searchBowlLeaderboardRows(supabase, season, q);
 }
 
 /** gameId -> teamId for one entry. Other people's entries: started games only. */
