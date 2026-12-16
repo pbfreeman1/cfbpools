@@ -131,7 +131,7 @@ function GameCard({
           ? "Matchup TBD"
           : locked
             ? total > 0
-              ? `How the field picked · ${total} entries${game.isAts ? " (against the spread)" : ""}`
+              ? `How the field picked${game.isAts ? " (against the spread)" : ""}`
               : "No picks recorded"
             : `Pick split revealed at kickoff${fav ? ` · Line: ${fav}` : ""}`}
       </p>
