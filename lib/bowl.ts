@@ -189,7 +189,16 @@ export function groupByDay(games: BowlGame[]): GameDay[] {
   return [...days.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
+// Places are only shown for entries at T20 or better (rank() gives ties the
+// same number, so every entry tied for 20th still shows "T20").
+export const BOWL_PLACE_SHOWN_THROUGH = 20;
+
+export function showsPlace(rank: number): boolean {
+  return rank <= BOWL_PLACE_SHOWN_THROUGH;
+}
+
 export function rankLabel(rank: number, tied: boolean): string {
+  if (!showsPlace(rank)) return "";
   return tied ? `T${rank}` : `${rank}`;
 }
 

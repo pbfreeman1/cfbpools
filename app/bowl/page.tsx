@@ -6,7 +6,7 @@ import {
   getBowlPoolSummary,
   getBowlSettings,
 } from "@/lib/bowlData";
-import { effectiveDeadline, isPickable, money, type BowlGame, type BowlLeaderboardRow } from "@/lib/bowl";
+import { effectiveDeadline, isPickable, money, showsPlace, type BowlGame, type BowlLeaderboardRow } from "@/lib/bowl";
 import { etDateKey, formatDeadline, formatKickoff, formatTimeOnly } from "@/lib/formatDate";
 import CountdownTimer from "@/app/components/CountdownTimer";
 import { BowlHeader, BowlLogo, BowlTabs, StatusTag, TeamLogo } from "./components/BowlBits";
@@ -191,9 +191,15 @@ export default async function BowlHomePage() {
                       <div className="text-right">
                         <p className="font-data text-2xl font-bold leading-none text-ink">{row.points}</p>
                         <p className="text-[10px] uppercase tracking-wide text-muted">
-                          pts · {tied ? "T" : ""}
-                          {row.rank}
-                          {ordinal(row.rank)}
+                          pts
+                          {showsPlace(row.rank) && (
+                            <>
+                              {" · "}
+                              {tied ? "T" : ""}
+                              {row.rank}
+                              {ordinal(row.rank)}
+                            </>
+                          )}
                         </p>
                         {row.livePoints > row.points && (
                           <p className="font-data text-[10px] font-semibold text-alive">+{row.livePoints - row.points} live</p>
