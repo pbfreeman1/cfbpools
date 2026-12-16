@@ -94,6 +94,8 @@ export type BowlLeaderboardRow = {
   tiebreakerDiff: number | null;
   isOwn: boolean;
   rank: number;
+  /** Set by search results (ranked over the full field); board rows derive it client-side. */
+  tied?: boolean;
 };
 
 export type PickOutcome = "correct" | "incorrect" | "push" | "leading" | "trailing" | "tied" | null;

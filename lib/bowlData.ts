@@ -169,27 +169,24 @@ export async function getBowlPoolSummary(
   };
 }
 
-export async function fetchBowlLeaderboard(
-  supabase: Client,
-  season: number
-): Promise<BowlLeaderboardRow[] | null> {
-  const { data, error } = await supabase.rpc("get_bowl_leaderboard", { p_season: season });
-  if (error || !data) return null;
-  const rows = data as {
-    entry_id: string;
-    entry_name: string;
-    entrant_name: string | null;
-    points: number;
-    correct: number;
-    incorrect: number;
-    live_points: number;
-    max_points: number;
-    tiebreaker: number | null;
-    tiebreaker_diff: number | null;
-    is_own: boolean;
-    rank: number;
-  }[];
-  return rows.map((r) => ({
+type LeaderboardRpcRow = {
+  entry_id: string;
+  entry_name: string;
+  entrant_name: string | null;
+  points: number;
+  correct: number;
+  incorrect: number;
+  live_points: number;
+  max_points: number;
+  tiebreaker: number | null;
+  tiebreaker_diff: number | null;
+  is_own: boolean;
+  rank: number;
+  tied?: boolean;
+};
+
+function mapLeaderboardRow(r: LeaderboardRpcRow): BowlLeaderboardRow {
+  return {
     entryId: r.entry_id,
     entryName: r.entry_name,
     entrantName: r.entrant_name,
@@ -202,7 +199,31 @@ export async function fetchBowlLeaderboard(
     tiebreakerDiff: r.tiebreaker_diff,
     isOwn: r.is_own,
     rank: r.rank,
-  }));
+    ...(r.tied === undefined ? {} : { tied: r.tied }),
+  };
+}
+
+export async function fetchBowlLeaderboard(
+  supabase: Client,
+  season: number
+): Promise<BowlLeaderboardRow[] | null> {
+  const { data, error } = await supabase.rpc("get_bowl_leaderboard", { p_season: season });
+  if (error || !data) return null;
+  return (data as LeaderboardRpcRow[]).map(mapLeaderboardRow);
+}
+
+/** Search every entry in the season (not just the eCount window). Rank is over the full field. */
+export async function searchBowlLeaderboardRows(
+  supabase: Client,
+  season: number,
+  query: string
+): Promise<BowlLeaderboardRow[] | null> {
+  const { data, error } = await supabase.rpc("search_bowl_leaderboard", {
+    p_season: season,
+    p_query: query,
+  });
+  if (error || !data) return null;
+  return (data as LeaderboardRpcRow[]).map(mapLeaderboardRow);
 }
 
 /** gameId -> teamId -> pick count (games that have kicked off only). */

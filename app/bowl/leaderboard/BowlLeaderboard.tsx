@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getBowlEntryPicks, getBowlLeaderboard } from "@/app/actions/bowl";
+import { getBowlEntryPicks, getBowlLeaderboard, searchBowlLeaderboard } from "@/app/actions/bowl";
 import {
   isLocked,
   pickOutcome,
@@ -62,18 +62,54 @@ export default function BowlLeaderboard({
 
   const own = rows.filter((r) => r.isOwn);
   const q = query.trim().toLowerCase();
-  const visible = q
-    ? rows.filter(
-        (r) => r.entryName.toLowerCase().includes(q) || (r.entrantName ?? "").toLowerCase().includes(q)
-      )
-    : rows;
+
+  // A search looks across EVERY entry (server-side), not just the eCount
+  // window the board shows. Clearing it falls back to the board rows.
+  const [searchRows, setSearchRows] = useState<BowlLeaderboardRow[] | null>(null);
+  const [searchFor, setSearchFor] = useState("");
+  const [searchFailed, setSearchFailed] = useState(false);
+  useEffect(() => {
+    if (!q) {
+      setSearchRows(null);
+      setSearchFor("");
+      setSearchFailed(false);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchBowlLeaderboard(season, q);
+        if (cancelled) return;
+        if (res === null) setSearchFailed(true);
+        else {
+          setSearchRows(res);
+          setSearchFor(q);
+          setSearchFailed(false);
+        }
+      } catch {
+        if (!cancelled) setSearchFailed(true);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // `rows` re-runs the search on each poll so scores stay current.
+  }, [q, season, rows]);
+
+  const localMatches = rows.filter(
+    (r) => r.entryName.toLowerCase().includes(q) || (r.entrantName ?? "").toLowerCase().includes(q)
+  );
+  // Until the server answers for this exact text, show board matches so typing feels instant.
+  const searching = Boolean(q) && searchFor !== q && !searchFailed;
+  const visible = !q ? rows : searchRows && searchFor === q ? searchRows : localMatches;
   const anyLive = rows.some((r) => r.livePoints > r.points);
 
   const renderRow = (r: BowlLeaderboardRow, keyPrefix = "") => (
     <LeaderRow
       key={keyPrefix + r.entryId}
       row={r}
-      tied={(rankCounts.get(r.rank) ?? 0) > 1}
+      tied={r.tied ?? (rankCounts.get(r.rank) ?? 0) > 1}
       open={expanded === keyPrefix + r.entryId}
       onToggle={() => setExpanded((cur) => (cur === keyPrefix + r.entryId ? null : keyPrefix + r.entryId))}
       games={games}
@@ -103,6 +139,7 @@ export default function BowlLeaderboard({
         <span className="text-xs text-muted">
           Updated {formatTimeOnly(updatedAt)}
           {refreshFailed && <span className="text-dead"> · couldn&apos;t refresh</span>}
+          {q && searchFailed && <span className="text-dead"> · search failed, showing board matches</span>}
         </span>
       </div>
 
@@ -121,7 +158,7 @@ export default function BowlLeaderboard({
       </div>
       {visible.length === 0 ? (
         <p className="rounded-lg border border-edge bg-surface p-6 text-center text-sm text-muted">
-          {rows.length === 0 ? "No entries yet." : "No entries match that search."}
+          {rows.length === 0 ? "No entries yet." : searching ? "Searching…" : "No entries match that search."}
         </p>
       ) : (
         <div className="flex flex-col gap-1.5">{visible.map((r) => renderRow(r))}</div>
