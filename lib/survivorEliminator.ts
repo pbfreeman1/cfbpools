@@ -30,6 +30,10 @@ export type ElimGame = {
   awayScore: number | null;
   home: ElimTeam | null;
   away: ElimTeam | null;
+  // Eliminator-only placeholder for a CFP game whose teams aren't set yet
+  // (from survivor_elim_slate_games). Shown only while a team is missing.
+  placeholderLabel: string | null;
+  placeholderTeams: ElimTeam[];
 };
 
 export type ElimSlate = {
@@ -139,6 +143,33 @@ export function slateOptions(slate: ElimSlate): ElimOption[] {
   return out.sort((a, b) => a.game.kickoffTime.localeCompare(b.game.kickoffTime) || a.team.name.localeCompare(b.team.name));
 }
 
+// The time every other entry's picks become visible: the slate's first
+// kickoff (an earlier admin lock_at locks picks but doesn't reveal them).
+// Mirrors survivor_elim_slate_kicked_off().
+export function slateKickedOff(slate: ElimSlate, now: number): boolean {
+  const first = slateFirstKickoff(slate);
+  return !!first && now >= new Date(first).getTime();
+}
+
+// CFP games in a slate still waiting on their teams, with a placeholder label.
+export function slatePlaceholders(slate: ElimSlate): ElimGame[] {
+  return slate.games.filter((g) => (!g.home || !g.away) && !!g.placeholderLabel);
+}
+
+// "Alabama — 9" style counts of every visible pick in a slate.
+export function pickDistribution(
+  board: BoardEntry[],
+  slateNumber: number
+): { teamId: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const e of board) {
+    for (const t of e.cells.get(slateNumber)?.teamIds ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([teamId, count]) => ({ teamId, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
 function sweptSlate(cell: BoardCell | undefined): boolean {
   return !!cell && cell.pickCount >= cell.picksRequired && cell.results.length >= cell.picksRequired &&
     cell.results.every((r) => r === "win");
@@ -200,6 +231,37 @@ export const DEFAULT_SLATES: {
   { number: 3, label: "Slate 3 (Dec 31–Jan 2)", from: "2026-12-31", to: "2027-01-02", picksRequired: 2 },
 ];
 
+// CFP quarterfinals with an SEC team in the bracket path, added to slates as
+// placeholders until bowl-sync fills in the teams. Matched to bowl_games by
+// round 'cfp_qf' + kickoff (Eastern). Season-specific: update each year.
+// 2026 bracket: No. 1 Georgia has a bye; No. 5 Texas (vs. Boise State) and
+// No. 6 Tennessee (vs. Iowa) play in the first round.
+export const DEFAULT_CFP_PLACEHOLDERS: {
+  kickoffEastern: string; // "YYYY-MM-DDTHH:mm", as toEasternLocalInput() gives it
+  bowlName: string;
+  label: string;
+  secTeams: string[]; // master_teams.school_name
+}[] = [
+  {
+    kickoffEastern: "2027-01-01T12:00",
+    bowlName: "Cotton Bowl",
+    label: "Cotton Bowl (CFP quarterfinal): No. 3 Notre Dame vs. Tennessee/Iowa winner",
+    secTeams: ["Tennessee"],
+  },
+  {
+    kickoffEastern: "2027-01-01T16:00",
+    bowlName: "Peach Bowl",
+    label: "Peach Bowl (CFP quarterfinal): No. 1 Georgia vs. Indiana/BYU winner",
+    secTeams: ["Georgia"],
+  },
+  {
+    kickoffEastern: "2027-01-01T20:00",
+    bowlName: "Rose Bowl",
+    label: "Rose Bowl (CFP quarterfinal): No. 4 Wake Forest vs. Texas/Boise State winner",
+    secTeams: ["Texas"],
+  },
+];
+
 export function eliminatorRules(opts: { slates: ElimSlate[]; noTeamReuse: boolean }): string[] {
   const counts = opts.slates.map((s) => `${s.label}: ${s.picksRequired} ${s.picksRequired === 1 ? "team" : "teams"}`);
   return [
@@ -207,7 +269,8 @@ export function eliminatorRules(opts: { slates: ElimSlate[]; noTeamReuse: boolea
     ...(counts.length ? [`Picks per slate — ${counts.join(" · ")}. In a 2-team slate, both must win.`] : []),
     "Win and you move on to the next slate. A loss eliminates you.",
     "Miss a pick and you're eliminated. No auto-picks, no excuses.",
-    "All picks for a slate lock when its first game kicks off. You can change them until then, and they stay hidden from everyone else until then.",
+    "All picks for a slate lock when its first game kicks off. You can change them until then, and nobody else can see them until that kickoff.",
+    "CFP quarterfinals show as placeholders until the first round sets the matchups, then open for picks.",
     opts.noTeamReuse
       ? "Each team can only be used once across all slates."
       : "You can pick the same team again in a later slate.",

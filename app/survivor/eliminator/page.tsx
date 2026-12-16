@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -14,6 +13,7 @@ import {
   slateLockTime,
   slateLocked,
   slateOptions,
+  slatePlaceholders,
   slateState,
   type BoardEntry,
   type ElimOutcome,
@@ -21,6 +21,7 @@ import {
   type ElimTeam,
 } from "@/lib/survivorEliminator";
 import { loadBoard, loadElimSettings, loadSlates, teamIndex } from "@/lib/survivorEliminatorData";
+import { PlaceholderGames, StandingsGrid, TeamChip } from "@/app/survivor/eliminator/ElimComponents";
 
 export const dynamic = "force-dynamic";
 
@@ -30,19 +31,6 @@ const STATE_LABEL = {
   in_progress: "Locked",
   final: "Final",
 } as const;
-
-function TeamChip({ team }: { team: ElimTeam | undefined }) {
-  if (!team) return <span className="text-muted">—</span>;
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {team.logoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={team.logoUrl} alt="" className="h-5 w-5 object-contain" />
-      )}
-      <span>{team.name}</span>
-    </span>
-  );
-}
 
 export default async function SurvivorEliminatorPage({
   searchParams,
@@ -134,7 +122,8 @@ export default async function SurvivorEliminatorPage({
           <StandingsGrid board={board} slates={slates} teams={teams} outcome={outcome} />
         )}
         <p className="mt-3 text-xs text-muted">
-          Picks stay hidden until the slate locks. &ldquo;✓&rdquo; means picks are in.
+          Everyone else&apos;s picks stay hidden until the slate&apos;s first kickoff. &ldquo;✓&rdquo; means
+          picks are in.
         </p>
       </section>
 
@@ -173,7 +162,8 @@ export default async function SurvivorEliminatorPage({
                     )}
                   </li>
                 ))}
-                {s.games.some((g) => !g.home || !g.away) && (
+                <PlaceholderGames slate={s} />
+                {s.games.some((g) => (!g.home || !g.away) && !g.placeholderLabel) && (
                   <li className="py-0.5 text-xs">More teams will be added once CFP matchups are set.</li>
                 )}
               </ul>
@@ -330,6 +320,20 @@ function MyEntryCard({
                     </label>
                   );
                 })}
+                {slatePlaceholders(s).map((g) => (
+                  <div key={g.id} className={`${optionCls} cursor-default opacity-60`}>
+                    <input type={multi ? "checkbox" : "radio"} disabled className="accent-gold-500" />
+                    {g.placeholderTeams.length > 0 ? (
+                      g.placeholderTeams.map((t) => <TeamChip key={t.id} team={t} />)
+                    ) : (
+                      <span className="text-muted">TBD</span>
+                    )}
+                    <span className="text-xs text-muted">
+                      {g.placeholderLabel} &middot; {formatScheduleRow(g.kickoffTime)} &middot; opens once the
+                      matchup is set
+                    </span>
+                  </div>
+                ))}
               </fieldset>
               <button
                 type="submit"
@@ -346,94 +350,5 @@ function MyEntryCard({
           );
         })}
     </section>
-  );
-}
-
-function StandingsGrid({
-  board,
-  slates,
-  teams,
-  outcome,
-}: {
-  board: BoardEntry[];
-  slates: ElimSlate[];
-  teams: Map<string, ElimTeam>;
-  outcome: ElimOutcome;
-}) {
-  const order = (e: BoardEntry) =>
-    outcome.winnerIds.has(e.entryId) ? 0 : e.eliminatedSlate === null ? 1 : 2 + (100 - e.eliminatedSlate);
-  const rows = [...board].sort((a, b) => order(a) - order(b) || a.entryName.localeCompare(b.entryName));
-  const cols = `minmax(0,1fr) ${slates
-    .map((s) => (s.picksRequired > 1 ? "minmax(80px,140px)" : "minmax(56px,96px)"))
-    .join(" ")}`;
-
-  return (
-    <div className="text-sm">
-      <div
-        className="grid gap-2 border-b border-edge pb-1 text-xs font-semibold uppercase tracking-wide text-muted"
-        style={{ gridTemplateColumns: cols }}
-      >
-        <span>Entry</span>
-        {slates.map((s) => (
-          <span key={s.id} className="text-center">
-            S{s.number}
-          </span>
-        ))}
-      </div>
-      {rows.map((e) => {
-        const st = entryStatus(e, outcome);
-        return (
-          <div
-            key={e.entryId}
-            className={`grid items-center gap-2 border-b border-edge py-1.5 last:border-b-0 ${e.isOwn ? "bg-gold-500/5" : ""}`}
-            style={{ gridTemplateColumns: cols }}
-          >
-            <span className="min-w-0">
-              <span className={`block truncate ${st === "eliminated" ? "text-muted line-through" : "text-ink"}`}>
-                {st === "winner" && "🏆 "}
-                {e.entryName}
-              </span>
-              <span className="block truncate text-xs text-muted">
-                {e.owner}
-                {st === "eliminated" && ` · ${reasonLabel(e.reason, e.eliminatedSlate)}`}
-              </span>
-            </span>
-            {slates.map((s) => {
-              const c = e.cells.get(s.number);
-              const out = e.eliminatedSlate !== null && e.eliminatedSlate < s.number;
-              let body: ReactNode = <span className="text-muted">—</span>;
-              if (out) body = <span> </span>;
-              else if (c && c.teamIds.length)
-                body = (
-                  <span className="flex flex-col items-center gap-0.5">
-                    {c.teamIds.map((t, i) => (
-                      <span
-                        key={t}
-                        className={c.results[i] === "win" ? "text-alive" : c.results[i] === "loss" ? "text-dead" : ""}
-                      >
-                        <TeamChip team={teams.get(t)} />
-                      </span>
-                    ))}
-                  </span>
-                );
-              else if (c && c.pickCount >= c.picksRequired) body = <span className="text-alive">✓</span>;
-              else if (c && c.pickCount > 0) body = <span className="text-xs text-gold-400">{c.pickCount}/{c.picksRequired}</span>;
-              else if (e.eliminatedSlate === s.number && e.reason === "missed")
-                body = <span className="text-xs text-dead">Missed</span>;
-              const tint = c?.results.includes("loss")
-                ? "bg-dead/10"
-                : c && c.results.length >= c.picksRequired && c.results.every((r) => r === "win")
-                  ? "bg-alive/10"
-                  : "";
-              return (
-                <span key={s.id} className={`flex justify-center rounded px-1 py-1 text-xs ${tint}`}>
-                  {body}
-                </span>
-              );
-            })}
-          </div>
-        );
-      })}
-    </div>
   );
 }
