@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/adminAuth";
 import { logAdminAction } from "@/lib/adminActions";
-import { DEFAULT_SLATES } from "@/lib/survivorEliminator";
-import { easternDate, easternLocalToIso } from "@/lib/easternTime";
+import { DEFAULT_CFP_PLACEHOLDERS, DEFAULT_SLATES } from "@/lib/survivorEliminator";
+import { easternDate, easternLocalToIso, toEasternLocalInput } from "@/lib/easternTime";
 
 const PLAYER_PATH = "/survivor/eliminator";
 const ADMIN_PATH = "/admin/survivor/eliminator";
@@ -211,7 +211,95 @@ export async function createDefaultSlates(formData: FormData) {
     const { error: linkError } = await supabase.from("survivor_elim_slate_games").insert(links);
     if (linkError) fail(ADMIN_PATH, linkError.message);
   }
-  done(ADMIN_PATH, `Created ${DEFAULT_SLATES.length} slates with ${links.length} games`);
+  const placeholders = await linkCfpPlaceholders(supabase, season);
+  done(
+    ADMIN_PATH,
+    `Created ${DEFAULT_SLATES.length} slates with ${links.length} games` +
+      (placeholders.linked ? ` + ${placeholders.linked} CFP quarterfinal placeholders` : "")
+  );
+}
+
+type AdminClient = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
+
+// Puts each DEFAULT_CFP_PLACEHOLDERS quarterfinal into the slate whose
+// DEFAULT_SLATES window holds its date, with its placeholder label and SEC
+// team(s). Idempotent: a game already in a slate just gets its label
+// refreshed (and stays in whatever slate the admin put it in).
+async function linkCfpPlaceholders(
+  supabase: AdminClient,
+  season: number
+): Promise<{ linked: number; updated: number; missing: string[] }> {
+  const result = { linked: 0, updated: 0, missing: [] as string[] };
+
+  const [{ data: slateRows }, { data: qfRows }, { data: teamRows }, { data: linkRows }] = await Promise.all([
+    supabase.from("survivor_elim_slates").select("id, slate_number").eq("season", season),
+    supabase.from("bowl_games").select("id, kickoff_time").eq("season", season).eq("round", "cfp_qf"),
+    supabase
+      .from("master_teams")
+      .select("id, school_name")
+      .eq("conference", "SEC")
+      .in("school_name", [...new Set(DEFAULT_CFP_PLACEHOLDERS.flatMap((p) => p.secTeams))]),
+    supabase.from("survivor_elim_slate_games").select("slate_id, bowl_game_id"),
+  ]);
+  const slateByNumber = new Map((slateRows ?? []).map((s) => [s.slate_number as number, s.id as string]));
+  const teamIdByName = new Map((teamRows ?? []).map((t) => [t.school_name as string, t.id as string]));
+  const linkedGameIds = new Set((linkRows ?? []).map((l) => l.bowl_game_id as string));
+
+  for (const p of DEFAULT_CFP_PLACEHOLDERS) {
+    const game = (qfRows ?? []).find((g) => toEasternLocalInput(g.kickoff_time as string) === p.kickoffEastern);
+    const day = p.kickoffEastern.slice(0, 10);
+    const slateNumber = DEFAULT_SLATES.find((s) => day >= s.from && day <= s.to)?.number;
+    const slateId = slateNumber ? slateByNumber.get(slateNumber) : undefined;
+    if (!game || !slateId) {
+      result.missing.push(p.bowlName);
+      continue;
+    }
+    const fields = {
+      placeholder_label: p.label,
+      placeholder_team_ids: p.secTeams.map((n) => teamIdByName.get(n)).filter((id): id is string => !!id),
+    };
+    if (linkedGameIds.has(game.id as string)) {
+      const { error } = await supabase
+        .from("survivor_elim_slate_games")
+        .update(fields)
+        .eq("bowl_game_id", game.id as string);
+      if (error) fail(ADMIN_PATH, error.message);
+      result.updated++;
+    } else {
+      const { error } = await supabase
+        .from("survivor_elim_slate_games")
+        .insert({ slate_id: slateId, bowl_game_id: game.id as string, ...fields });
+      if (error) fail(ADMIN_PATH, error.message);
+      result.linked++;
+    }
+  }
+  return result;
+}
+
+export async function addCfpPlaceholders(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const season = Number(formData.get("season"));
+  const r = await linkCfpPlaceholders(supabase, season);
+  const parts = [
+    r.linked && `${r.linked} added`,
+    r.updated && `${r.updated} updated`,
+    r.missing.length && `not found: ${r.missing.join(", ")}`,
+  ].filter(Boolean);
+  if (!r.linked && !r.updated) fail(ADMIN_PATH, `No CFP quarterfinal placeholders added (${parts.join("; ")})`);
+  done(ADMIN_PATH, `CFP quarterfinal placeholders: ${parts.join("; ")}`);
+}
+
+export async function saveSlateGamePlaceholder(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const gameId = String(formData.get("gameId") || "");
+  const label = String(formData.get("placeholderLabel") || "").trim();
+  if (label.length > 200) fail(ADMIN_PATH, "Placeholder label is too long (200 characters max)");
+  const { error } = await supabase
+    .from("survivor_elim_slate_games")
+    .update({ placeholder_label: label || null })
+    .eq("bowl_game_id", gameId);
+  if (error) fail(ADMIN_PATH, error.message);
+  done(ADMIN_PATH, label ? "Placeholder saved" : "Placeholder cleared");
 }
 
 export async function addSlate(formData: FormData) {

@@ -22,6 +22,7 @@ import {
   toElimGame,
 } from "@/lib/survivorEliminatorData";
 import {
+  addCfpPlaceholders,
   addSlate,
   addSlateGame,
   adminClearEliminatorPicks,
@@ -32,6 +33,7 @@ import {
   removeParticipant,
   removeSlateGame,
   saveSlate,
+  saveSlateGamePlaceholder,
   seedEliminatorParticipants,
   setParticipantElimination,
   updateEliminatorSettings,
@@ -61,7 +63,8 @@ export default async function AdminSurvivorEliminatorPage({
   const [slates, board, { data: stats }, { data: picksData }, { data: partData }, { data: aliveSurvivor }, { data: gamesData }] =
     await Promise.all([
       loadSlates(supabase, season),
-      loadBoard(supabase, season),
+      // reveal: admins see every pick here, even before kickoff.
+      loadBoard(supabase, season, { reveal: true }),
       supabase.from("survivor_pool_stats").select("total_entries").single(),
       supabase
         .from("survivor_elim_picks")
@@ -283,6 +286,14 @@ export default async function AdminSurvivorEliminatorPage({
                 </button>
               </form>
             )}
+            {slates.length > 0 && (
+              <form action={addCfpPlaceholders}>
+                <input type="hidden" name="season" value={season} />
+                <button type="submit" className={btnGhost} title="Adds the SEC teams' possible CFP quarterfinals to their slates as placeholders">
+                  Add CFP QF placeholders
+                </button>
+              </form>
+            )}
             <form action={addSlate}>
               <input type="hidden" name="season" value={season} />
               <button type="submit" className={btnGhost}>
@@ -294,7 +305,8 @@ export default async function AdminSurvivorEliminatorPage({
         {slates.length === 0 && (
           <p className="text-sm text-muted">
             &ldquo;Create default slates&rdquo; makes Slates 1–3 (Dec 18–19, Dec 29–31, Jan 1–2) and adds every bowl
-            game with an SEC team in those windows. CFP quarterfinals with no teams yet are added by hand below.
+            game with an SEC team in those windows, plus placeholders for the SEC teams&apos; possible CFP quarterfinals
+            (their teams fill in automatically once the first round is played).
           </p>
         )}
       </section>
@@ -371,8 +383,24 @@ export default async function AdminSurvivorEliminatorPage({
                     )}
                     {(!g.home || !g.away) && (
                       <span className="ml-2 text-xs text-gold-400">
-                        Teams not set — set them on <Link href="/admin/bowl/games" className="underline">Games &amp; Lines</Link>
+                        Teams not set — bowl-sync fills them in, or set them on{" "}
+                        <Link href="/admin/bowl/games" className="underline">Games &amp; Lines</Link>
                       </span>
+                    )}
+                    {(!g.home || !g.away) && (
+                      <form action={saveSlateGamePlaceholder} className="mt-1 flex flex-wrap items-center gap-1">
+                        <input type="hidden" name="gameId" value={g.id} />
+                        <input
+                          name="placeholderLabel"
+                          defaultValue={g.placeholderLabel ?? ""}
+                          placeholder="Placeholder shown to players, e.g. No. 1 Georgia vs. Indiana/BYU winner"
+                          maxLength={200}
+                          className={`${input} w-full sm:w-[28rem]`}
+                        />
+                        <button type="submit" className={btnGhost}>
+                          Save
+                        </button>
+                      </form>
                     )}
                   </span>
                   <form action={removeSlateGame}>

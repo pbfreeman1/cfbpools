@@ -9,6 +9,9 @@ import CountdownTimer from "@/app/components/CountdownTimer";
 import MatchupStrip from "@/app/components/MatchupStrip";
 import EntryCreatedModal from "@/app/survivor/EntryCreatedModal";
 import WeekGridScroller from "@/app/survivor/WeekGridScroller";
+import EliminatorHomeSection from "@/app/survivor/EliminatorHomeSection";
+import { elimPot, type BoardEntry, type ElimSlate, type ElimTeam } from "@/lib/survivorEliminator";
+import { loadBoard, loadElimSettings, loadSlates, teamIndex } from "@/lib/survivorEliminatorData";
 import TeamAvailabilityChart, {
   type TeamAvailabilityRow,
 } from "@/app/survivor/TeamAvailabilityChart";
@@ -289,42 +292,28 @@ export default async function SurvivorHomePage({
     }
   }
 
-  // SEC Bowl Eliminator (the tiebreaker): banner for a user with an entry in
-  // the field while any slate is open for picks.
-  let eliminator: { slates: string[]; missing: number } | null = null;
-  if (user && aliveEntries.length > 0) {
-    const { data: openSlates } = await supabase
-      .from("survivor_elim_slates")
-      .select("id, label, season, picks_required")
-      .eq("picks_open", true)
-      .order("slate_number");
-    // Board RPC carries each entry's derived Eliminator status, so entries
-    // already knocked out don't get nagged.
-    const { data: boardRows } = (openSlates ?? []).length
-      ? await supabase.rpc("get_survivor_elim_board", { p_season: openSlates![0].season })
-      : { data: [] };
-    const elimEntries = [
-      ...new Set(
-        ((boardRows ?? []) as { entry_id: string; is_own: boolean; eliminated_slate: number | null }[])
-          .filter((r) => r.is_own && r.eliminated_slate === null)
-          .map((r) => r.entry_id)
-      ),
-    ];
-    if (elimEntries.length > 0 && (openSlates ?? []).length > 0) {
-      const { data: elimPicks } = await supabase
-        .from("survivor_elim_picks")
-        .select("entry_id, slate_id")
-        .in("entry_id", elimEntries)
-        .in(
-          "slate_id",
-          (openSlates ?? []).map((s) => s.id)
-        );
+  // SEC Bowl Eliminator (the Survivor tiebreaker): a showcase section for
+  // any signed-in user once the field is set (slates/board need a session).
+  let eliminator: {
+    slates: ElimSlate[];
+    board: BoardEntry[];
+    teams: Map<string, ElimTeam>;
+    prize: number;
+    guaranteed: number;
+  } | null = null;
+  if (user) {
+    const elimSettings = await loadElimSettings(supabase);
+    const [elimSlates, elimBoard] = await Promise.all([
+      loadSlates(supabase, elimSettings.season),
+      loadBoard(supabase, elimSettings.season),
+    ]);
+    if (elimBoard.length > 0) {
       eliminator = {
-        slates: (openSlates ?? []).map((s) => s.label as string),
-        missing:
-          elimEntries.length *
-            (openSlates ?? []).reduce((n, s) => n + ((s.picks_required as number) ?? 1), 0) -
-          (elimPicks ?? []).length,
+        slates: elimSlates,
+        board: elimBoard,
+        teams: teamIndex(elimSlates),
+        prize: elimPot(stats?.total_entries ?? 0, elimBoard.length, elimSettings.guaranteedAmount).prize,
+        guaranteed: elimSettings.guaranteedAmount,
       };
     }
   }
@@ -387,23 +376,14 @@ export default async function SurvivorHomePage({
       )}
 
       {eliminator && (
-        <Link
-          href="/survivor/eliminator"
-          className="mb-6 block rounded-md border border-gold-500 bg-gold-500/10 px-4 py-3 transition hover:bg-gold-500/20"
-        >
-          <p className="text-sm font-semibold text-gold-400">
-            {eliminator.missing > 0
-              ? "SEC Bowl Eliminator — make your pick"
-              : "SEC Bowl Eliminator — your pick is in"}
-          </p>
-          <p className="mt-1 text-xs text-ink">
-            {eliminator.slates.join(", ")} open
-            {eliminator.missing > 0 ? " · miss a pick and you're eliminated" : " · you can change it until the slate's first kickoff"}
-          </p>
-          <p className="mt-2 text-sm font-medium text-gold-400">
-            {eliminator.missing > 0 ? "Pick now" : "Review my pick"} &rarr;
-          </p>
-        </Link>
+        <EliminatorHomeSection
+          slates={eliminator.slates}
+          board={eliminator.board}
+          teams={eliminator.teams}
+          prize={eliminator.prize}
+          guaranteed={eliminator.guaranteed}
+          now={Date.now()}
+        />
       )}
 
       {missingPickEntries.length > 0 && currentWeek && (
