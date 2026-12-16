@@ -69,7 +69,7 @@ export default function EliminatorHomeSection({
   return (
     <section className="mb-8 overflow-hidden rounded-xl border-2 border-gold-500 bg-gradient-to-br from-gold-500/20 via-surface to-surface shadow-lg shadow-gold-500/10">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gold-500/40 px-5 py-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gold-500/40 px-4 py-4 sm:px-5">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-400">
             Survivor tiebreaker &middot; bowl season
@@ -85,13 +85,13 @@ export default function EliminatorHomeSection({
         </div>
         <Link
           href="/survivor/eliminator"
-          className="rounded-md bg-gold-500 px-4 py-2 text-sm font-semibold text-app transition hover:bg-gold-600"
+          className="w-full rounded-md bg-gold-500 px-4 py-2.5 text-center text-sm font-semibold text-app transition hover:bg-gold-600 sm:w-auto"
         >
           Full board &rarr;
         </Link>
       </div>
 
-      <div className="px-5 py-4">
+      <div className="px-4 py-4 sm:px-5">
         {outcome.finished && (
           <div className="mb-4 rounded-md border border-gold-500 bg-gold-500/10 px-4 py-3">
             <p className="text-sm font-semibold text-gold-400">
@@ -114,22 +114,22 @@ export default function EliminatorHomeSection({
         {/* Key numbers */}
         <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className={stat}>
-            <p className="font-data text-2xl font-bold text-alive">
+            <p className="font-data text-xl font-bold sm:text-2xl text-alive">
               {alive}
               <span className="text-base text-muted">/{board.length}</span>
             </p>
             <p className="text-xs text-muted">Still alive</p>
           </div>
           <div className={stat}>
-            <p className="font-data text-2xl font-bold text-gold-400">{usd(prize)}</p>
+            <p className="font-data text-xl font-bold sm:text-2xl text-gold-400">{usd(prize)}</p>
             <p className="text-xs text-muted">Playing for</p>
           </div>
           <div className={stat}>
-            <p className="font-data text-2xl font-bold text-ink">{usd(guaranteed)}</p>
+            <p className="font-data text-xl font-bold sm:text-2xl text-ink">{usd(guaranteed)}</p>
             <p className="text-xs text-muted">Guaranteed per entry</p>
           </div>
           <div className={stat}>
-            <p className="font-data text-2xl font-bold text-ink">
+            <p className="font-data text-xl font-bold sm:text-2xl text-ink">
               {current ? `${current.number}` : "—"}
               <span className="text-base text-muted">/{slates.length}</span>
             </p>
@@ -167,7 +167,7 @@ export default function EliminatorHomeSection({
                 const needs =
                   st === "alive" && currentState === "open" && !!current && (cell?.pickCount ?? 0) < current.picksRequired;
                 return (
-                  <li key={e.entryId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <li key={e.entryId} className="flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-ink">{e.entryName}</span>
                       <span
