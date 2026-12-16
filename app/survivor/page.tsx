@@ -329,7 +329,7 @@ export default async function SurvivorHomePage({
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-sm px-6 py-12 sm:max-w-xl md:max-w-3xl lg:max-w-5xl">
+    <main className="mx-auto min-h-screen max-w-sm px-4 py-10 sm:max-w-xl sm:px-6 sm:py-12 md:max-w-3xl lg:max-w-5xl">
       <Suspense fallback={null}>
         <EntryCreatedModal />
       </Suspense>

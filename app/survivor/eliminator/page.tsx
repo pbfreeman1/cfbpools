@@ -62,7 +62,7 @@ export default async function SurvivorEliminatorPage({
   const card = "mb-6 rounded-lg border border-edge bg-surface p-4";
 
   return (
-    <main className="mx-auto min-h-screen max-w-sm px-6 py-12 sm:max-w-xl md:max-w-3xl">
+    <main className="mx-auto min-h-screen max-w-sm px-4 py-10 sm:max-w-xl sm:px-6 sm:py-12 md:max-w-3xl">
       <Link href="/survivor" className="mb-4 inline-block text-sm text-gold-400 hover:underline">
         &larr; Back to pool home
       </Link>
@@ -135,7 +135,7 @@ export default async function SurvivorEliminatorPage({
           const lock = slateLockTime(s);
           return (
             <div key={s.id} className="mb-4 last:mb-0">
-              <p className="mb-1 flex items-baseline justify-between gap-2">
+              <p className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="font-semibold text-ink">
                   {s.label}{" "}
                   <span className="text-xs font-normal text-muted">
@@ -149,17 +149,23 @@ export default async function SurvivorEliminatorPage({
               </p>
               <ul className="text-sm text-muted">
                 {slateOptions(s).map((o) => (
-                  <li key={`${o.game.id}:${o.team.id}`} className="flex flex-wrap items-center gap-x-2 py-0.5">
-                    <TeamChip team={o.team} />
-                    <span>
-                      {o.isHome ? "vs" : "@"} {o.opponent?.name ?? "TBD"} &middot; {o.game.bowlName} &middot;{" "}
-                      {formatScheduleRow(o.game.kickoffTime)}
-                    </span>
-                    {o.game.status === "final" && o.game.homeScore !== null && (
-                      <span className="text-xs text-ink">
-                        Final {o.game.awayScore}–{o.game.homeScore}
+                  <li key={`${o.game.id}:${o.team.id}`} className="py-1">
+                    <span className="flex flex-wrap items-center gap-x-2">
+                      <span className="text-ink">
+                        <TeamChip team={o.team} />
                       </span>
-                    )}
+                      <span>
+                        {o.isHome ? "vs" : "@"} {o.opponent?.name ?? "TBD"}
+                      </span>
+                      {o.game.status === "final" && o.game.homeScore !== null && (
+                        <span className="text-xs text-ink">
+                          Final {o.game.awayScore}–{o.game.homeScore}
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-xs">
+                      {o.game.bowlName} &middot; {formatScheduleRow(o.game.kickoffTime)}
+                    </span>
                   </li>
                 ))}
                 <PlaceholderGames slate={s} />
@@ -237,7 +243,7 @@ function MyEntryCard({
     (s) => slateState(s, now) === "open" && (entry.eliminatedSlate === null || entry.eliminatedSlate >= s.number)
   );
   const optionCls =
-    "flex cursor-pointer items-center gap-3 rounded-md border border-edge px-3 py-2.5 text-sm text-ink transition hover:bg-surface-hover has-[:checked]:border-gold-500 has-[:checked]:bg-gold-500/10 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50";
+    "flex cursor-pointer items-start gap-3 rounded-md border border-edge px-3 py-3 text-sm text-ink transition hover:bg-surface-hover has-[:checked]:border-gold-500 has-[:checked]:bg-gold-500/10 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50";
 
   return (
     <section className="mb-6 rounded-lg border border-edge bg-surface p-4">
@@ -309,40 +315,54 @@ function MyEntryCard({
                         value={value}
                         defaultChecked={chosen.has(value)}
                         disabled={reused}
-                        className="accent-gold-500"
+                        className="mt-0.5 h-5 w-5 shrink-0 accent-gold-500"
                       />
-                      <TeamChip team={o.team} />
-                      <span className="text-xs text-muted">
-                        {o.isHome ? "vs" : "@"} {o.opponent?.name ?? "TBD"} &middot; {o.game.bowlName} &middot;{" "}
-                        {formatScheduleRow(o.game.kickoffTime)}
-                        {reused && " · already used"}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2">
+                          <span className="font-semibold">
+                            <TeamChip team={o.team} />
+                          </span>
+                          <span className="text-muted">
+                            {o.isHome ? "vs" : "@"} {o.opponent?.name ?? "TBD"}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted">
+                          {o.game.bowlName} &middot; {formatScheduleRow(o.game.kickoffTime)}
+                          {reused && " · already used"}
+                        </span>
                       </span>
                     </label>
                   );
                 })}
                 {slatePlaceholders(s).map((g) => (
-                  <div key={g.id} className={`${optionCls} cursor-default opacity-60`}>
-                    <input type={multi ? "checkbox" : "radio"} disabled className="accent-gold-500" />
-                    {g.placeholderTeams.length > 0 ? (
-                      g.placeholderTeams.map((t) => <TeamChip key={t.id} team={t} />)
-                    ) : (
-                      <span className="text-muted">TBD</span>
-                    )}
-                    <span className="text-xs text-muted">
-                      {g.placeholderLabel} &middot; {formatScheduleRow(g.kickoffTime)} &middot; opens once the
-                      matchup is set
+                  <div key={g.id} className={`${optionCls} cursor-default`}>
+                    <input type={multi ? "checkbox" : "radio"} disabled className="mt-0.5 h-5 w-5 shrink-0 accent-gold-500" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        {g.placeholderTeams.length > 0 ? (
+                          g.placeholderTeams.map((t) => <TeamChip key={t.id} team={t} />)
+                        ) : (
+                          <span className="text-muted">TBD</span>
+                        )}
+                        <span className="rounded bg-gold-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gold-400">
+                          Opens once the matchup is set
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted">
+                        {g.placeholderLabel} &middot; {formatScheduleRow(g.kickoffTime)}
+                      </span>
                     </span>
                   </div>
                 ))}
               </fieldset>
               <button
                 type="submit"
-                className="rounded-md bg-gold-500 px-4 py-2 text-sm font-semibold text-app transition hover:bg-gold-600"
+                className="w-full rounded-md bg-gold-500 px-4 py-2.5 text-sm font-semibold text-app transition hover:bg-gold-600 sm:w-auto"
               >
                 {chosen.size ? "Update picks" : multi ? "Save picks" : "Save pick"}
               </button>
               {chosen.size < s.picksRequired && (
-                <span className="ml-3 text-xs font-medium text-gold-400">
+                <span className="mt-2 block text-center text-xs font-medium text-gold-400 sm:ml-3 sm:mt-0 sm:inline">
                   {chosen.size === 0 ? "No pick yet" : `${chosen.size} of ${s.picksRequired} picked`}
                 </span>
               )}
