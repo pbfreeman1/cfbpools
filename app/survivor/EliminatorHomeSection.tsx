@@ -133,7 +133,10 @@ export default function EliminatorHomeSection({
               {current ? `${current.number}` : "—"}
               <span className="text-base text-muted">/{slates.length}</span>
             </p>
-            <p className="text-xs text-muted">{currentState ? STATE_LABEL[currentState] : "Slates TBA"}</p>
+            <p className="text-xs text-muted">Current slate</p>
+            <p className="text-[11px] font-semibold text-gold-400">
+              {currentState ? STATE_LABEL[currentState] : "Slates TBA"}
+            </p>
           </div>
         </div>
 
