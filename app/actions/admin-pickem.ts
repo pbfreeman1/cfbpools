@@ -169,3 +169,57 @@ export async function clearPickemSpreadOverride(formData: FormData) {
   revalidatePath("/admin/pickem/week");
   redirect(`/admin/pickem/week?schedule_id=${scheduleId}&saved=1`);
 }
+
+// Rollover pot: the confirmed pot carried into this week because nobody went
+// 6-0 the week before. Whole dollars; 0 clears it. Shown on the homepage
+// Pick'em card and /pickem, and added to /pickem's tentative pot.
+export async function updatePickemRollover(formData: FormData) {
+  const { supabase, user } = await requireAdmin();
+
+  const scheduleId = formData.get("scheduleId") as string;
+  const raw = ((formData.get("rolloverAmount") as string) ?? "").trim().replace(/[$,]/g, "");
+  const amount = raw === "" ? 0 : Number(raw);
+
+  if (!scheduleId) {
+    redirect("/admin/pickem/week?error=" + encodeURIComponent("Missing week reference"));
+  }
+  if (!Number.isInteger(amount) || amount < 0) {
+    redirect(
+      `/admin/pickem/week?schedule_id=${scheduleId}&error=` +
+        encodeURIComponent("Rollover must be a whole-dollar amount of 0 or more")
+    );
+  }
+
+  const { data: before, error: fetchErr } = await supabase
+    .from("schedule")
+    .select("pickem_rollover_amount")
+    .eq("id", scheduleId)
+    .single();
+  if (fetchErr || !before) {
+    redirect(`/admin/pickem/week?schedule_id=${scheduleId}&error=` + encodeURIComponent("Week not found"));
+  }
+
+  const { error } = await supabase
+    .from("schedule")
+    .update({ pickem_rollover_amount: amount })
+    .eq("id", scheduleId);
+  if (error) {
+    redirect(`/admin/pickem/week?schedule_id=${scheduleId}&error=` + encodeURIComponent(error.message));
+  }
+
+  await logAdminAction(
+    supabase,
+    user.id,
+    "update_pickem_rollover",
+    "schedule",
+    scheduleId,
+    before!,
+    { pickem_rollover_amount: amount },
+    "Pick'em week setup — rollover pot updated"
+  );
+
+  revalidatePath("/admin/pickem/week");
+  revalidatePath("/pickem");
+  revalidatePath("/");
+  redirect(`/admin/pickem/week?schedule_id=${scheduleId}&saved=1`);
+}

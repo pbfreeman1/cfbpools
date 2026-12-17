@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { updatePickemGame, clearPickemSpreadOverride, bulkSetPickemSelection } from "@/app/actions/admin-pickem";
+import {
+  updatePickemGame,
+  clearPickemSpreadOverride,
+  bulkSetPickemSelection,
+  updatePickemRollover,
+} from "@/app/actions/admin-pickem";
 import { triggerPickemImport } from "@/app/actions/admin-system";
 import { GameMatchupLine } from "@/app/components/MatchupLine";
 import { formatKickoff } from "@/lib/formatDate";
@@ -61,6 +66,7 @@ export default async function AdminPickemWeekPage({
     label: string | null;
     league: string;
     nfl_week: number | null;
+    pickem_rollover_amount: number;
   } | null = null;
   let games: GameRow[] = [];
 
@@ -68,7 +74,7 @@ export default async function AdminPickemWeekPage({
     const [{ data: weekData }, { data: gamesData }] = await Promise.all([
       supabase
         .from("schedule")
-        .select("week_number, label, league, nfl_week")
+        .select("week_number, label, league, nfl_week, pickem_rollover_amount")
         .eq("id", scheduleId)
         .single(),
       supabase
@@ -180,6 +186,37 @@ export default async function AdminPickemWeekPage({
           {week?.label && week.league !== "nfl" && (
             <p className="mb-4 text-sm text-muted">{week.label}</p>
           )}
+
+          {/* Rollover pot — shown on the homepage card and /pickem when > 0. */}
+          <form
+            action={updatePickemRollover}
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge bg-surface p-3"
+          >
+            <input type="hidden" name="scheduleId" value={scheduleId} />
+            <p className="text-xs text-muted">
+              <span className="font-semibold text-ink">Rollover pot.</span> Confirmed pot carried
+              into this week when nobody went 6-0 last week. Shows a &ldquo;Rollover Week&rdquo;
+              callout on the homepage and /pickem and is added to the tentative pot. 0 = none.
+            </p>
+            <div className="flex flex-shrink-0 items-center gap-2">
+              <span className="text-sm text-muted">$</span>
+              <input
+                type="number"
+                name="rolloverAmount"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                defaultValue={week?.pickem_rollover_amount ?? 0}
+                className="w-24 rounded-md border border-edge bg-app px-2 py-1.5 text-sm text-ink"
+              />
+              <button
+                type="submit"
+                className="rounded-md border border-edge px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-hover"
+              >
+                Save rollover
+              </button>
+            </div>
+          </form>
 
           {/* Step 1 — refresh data. Never writes pickem_selected/pickem_spread_override. */}
           {importOptions.length > 0 && (

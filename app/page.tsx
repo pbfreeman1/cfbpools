@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatWholeUsd } from "@/lib/pickemRollover";
 import { createClient } from "@/lib/supabase/server";
 import { ENTRY_DEADLINE, weekLabel } from "@/lib/season";
 import { formatDeadline } from "@/lib/formatDate";
@@ -25,11 +26,12 @@ export default async function Home() {
   let hasPickemEntry = false;
   let pickemWeekName: string | null = null;
   let pickemEcount = 0;
+  let pickemRollover = 0;
   if (appSettings?.current_week_id) {
     const [{ data: pickemWeek }, { data: ecountRow }] = await Promise.all([
       supabase
         .from("schedule")
-        .select("week_number, label, league")
+        .select("week_number, label, league, pickem_rollover_amount")
         .eq("id", appSettings.current_week_id)
         .single(),
       supabase
@@ -40,6 +42,7 @@ export default async function Home() {
     ]);
     pickemWeekName = pickemWeek ? weekLabel(pickemWeek) : null;
     pickemEcount = ecountRow?.ecount ?? 0;
+    pickemRollover = pickemWeek?.pickem_rollover_amount ?? 0;
 
     if (user) {
       const { count } = await supabase
@@ -220,7 +223,7 @@ export default async function Home() {
               <p className="mb-3 text-sm text-muted">
                 Pick 6 games against the spread each week. Go 6-0 to win the pot.
               </p>
-              <div className="mb-5">
+              <div className={pickemRollover > 0 ? "mb-4" : "mb-5"}>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-pickem-500/40 bg-pickem-500/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-pickem-400">
                   <span className="rounded-full bg-pickem-500 px-1.5 py-px text-[10px] font-bold text-white">
                     New
@@ -228,6 +231,25 @@ export default async function Home() {
                   Now including NFL games
                 </span>
               </div>
+
+              {pickemRollover > 0 && (
+                <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-gold-500/50 bg-gold-500/10 px-4 py-3">
+                  <div>
+                    <p className="font-display text-sm font-bold uppercase tracking-wide text-gold-400">
+                      Rollover Week
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">No 6-0 last week — the pot carries over</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-data text-2xl font-black leading-none tabular-nums text-gold-400">
+                      {formatWholeUsd(pickemRollover)}
+                    </p>
+                    <p className="mt-1 font-display text-[10px] uppercase tracking-[0.15em] text-muted">
+                      Pot starts at
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="mb-5 flex items-end justify-between rounded-lg border border-edge bg-app px-4 py-4">
                 <div>
