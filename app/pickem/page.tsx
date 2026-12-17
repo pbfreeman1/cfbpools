@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getPickemLeaderboard } from "@/app/actions/pickem";
 import OwnEntryCard, { type OwnEntryRecord } from "./OwnEntryCard";
 import { weekLabel } from "@/lib/season";
+import { formatWholeUsd, PICKEM_ENTRY_FEE } from "@/lib/pickemRollover";
 
 export default async function PickemHomePage() {
   const supabase = await createClient();
@@ -23,6 +24,7 @@ export default async function PickemHomePage() {
     week_number: number;
     label: string | null;
     league: string;
+    pickem_rollover_amount: number;
   } | null = null;
   let ecount = 0;
   let openGamesCount = 0;
@@ -31,7 +33,7 @@ export default async function PickemHomePage() {
     const [{ data: weekData }, { data: ecountRow }, { count: openCount }] = await Promise.all([
       supabase
         .from("schedule")
-        .select("id, season, week_number, label, league")
+        .select("id, season, week_number, label, league, pickem_rollover_amount")
         .eq("id", scheduleId)
         .single(),
       supabase.from("pickem_week_ecount").select("ecount").eq("schedule_id", scheduleId).maybeSingle(),
@@ -52,6 +54,7 @@ export default async function PickemHomePage() {
   }
 
   const closed = openGamesCount < 6;
+  const rollover = week?.pickem_rollover_amount ?? 0;
   // An entry can still be edited as long as at least one game in the week's
   // pool hasn't kicked off — independent of the 6-games "entries closed"
   // threshold above. Once every game has started, all picks are read-only.
@@ -154,6 +157,24 @@ export default async function PickemHomePage() {
             {week.label && week.league !== "nfl" && (
               <p className="mb-3 text-sm text-muted">{week.label}</p>
             )}
+            {rollover > 0 && (
+              <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-gold-500/50 bg-gold-500/10 px-3 py-3">
+                <div>
+                  <p className="font-display text-sm font-bold uppercase tracking-wide text-gold-400">
+                    Rollover Week
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Nobody went 6-0 last week, so the pot carries over.
+                  </p>
+                </div>
+                <div className="flex-shrink-0 text-right">
+                  <p className="font-data text-2xl font-black leading-none text-gold-400">
+                    {formatWholeUsd(rollover)}
+                  </p>
+                  <p className="mt-1 text-[10px] uppercase tracking-wide text-muted">Pot starts at</p>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
               <div className="rounded-md bg-app px-3 py-3">
                 <p className="font-data text-2xl font-bold text-ink">{ecount}</p>
@@ -165,13 +186,14 @@ export default async function PickemHomePage() {
               </div>
               <div className="rounded-md bg-app px-3 py-3 sm:col-span-1 col-span-2">
                 <p className="font-data text-2xl font-bold text-ink">
-                  {new Intl.NumberFormat("en-US", {
-                    style: "currency",
-                    currency: "USD",
-                    maximumFractionDigits: 0,
-                  }).format(ecount * 10)}
+                  {formatWholeUsd(rollover + ecount * PICKEM_ENTRY_FEE)}
                 </p>
                 <p className="mt-1 text-xs text-muted">Current {weekLabel(week)} Tentative Pot*</p>
+                {rollover > 0 && (
+                  <p className="mt-0.5 text-[11px] text-gold-400">
+                    incl. {formatWholeUsd(rollover)} rollover
+                  </p>
+                )}
               </div>
             </div>
             <p className="mt-3 text-[11px] text-muted">
